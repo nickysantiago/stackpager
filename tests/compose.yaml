@@ -1,0 +1,46 @@
+# Builds the app and runs the browser tests against it. Nothing is published to
+# the host, so this can run while the app itself is up.
+name: stackpager-tests
+
+x-healthcheck: &healthcheck
+  test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+  interval: 2s
+  timeout: 30s
+  retries: 30
+
+services:
+  # The production build, which nearly every test uses.
+  frontend:
+    build:
+      context: ../frontend
+      target: prod
+    healthcheck: *healthcheck
+
+  # The dev server, for dev-server.spec.ts.
+  dev:
+    build:
+      context: ../frontend
+      target: dev
+    healthcheck: *healthcheck
+    networks:
+      default:
+        # One of the address patterns that next.config.ts allows.
+        aliases: [stackpager.local]
+
+  e2e:
+    build: ./e2e
+    init: true
+    ipc: host
+    environment:
+      # Plain http on a name other than localhost, like opening the app from
+      # another machine. Browsers turn some APIs off there.
+      BASE_URL: http://frontend:3000
+      DEV_URL: http://stackpager.local:3000
+    volumes:
+      # The tests read the sample alerts to visit every alert page.
+      - ../frontend/src/lib:/repo/frontend/src/lib:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+      dev:
+        condition: service_healthy

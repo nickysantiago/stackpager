@@ -8,6 +8,7 @@ Only the frontend exists so far. Alerts are sample data, stacks and comments are
 | --- | --- |
 | [`frontend/`](frontend) | The Next.js app |
 | [`backend/`](backend) | Placeholder for the API and monitoring |
+| [`tests/`](tests) | Browser tests, in [`tests/e2e/`](tests/e2e) |
 
 ## Run it
 
@@ -39,6 +40,36 @@ Hot reload works from `192.168.x.x`, `10.x.x.x` and `*.local` addresses. If you 
 docker compose run --rm web npm run lint
 docker compose run --rm web npm run typecheck
 docker build --target prod -t stackpager frontend
+```
+
+## Run the tests
+
+The browser tests use Playwright and run in Docker. This builds the app and tests that build, whether or not the app is already running:
+
+```bash
+docker compose -f tests/compose.yaml up --build --attach e2e --exit-code-from e2e
+```
+
+To run one file, or tests whose name matches, build first and then pick them:
+
+```bash
+docker compose -f tests/compose.yaml build
+```
+
+```bash
+docker compose -f tests/compose.yaml run --rm e2e npx playwright test comments
+```
+
+After a failure in the full run, this copies out a recording of each failed test, which you can open at [trace.playwright.dev](https://trace.playwright.dev):
+
+```bash
+docker compose -f tests/compose.yaml cp e2e:/repo/tests/e2e/test-results .
+```
+
+When you're done, this removes the test containers:
+
+```bash
+docker compose -f tests/compose.yaml down
 ```
 
 ## Where things are in the frontend
