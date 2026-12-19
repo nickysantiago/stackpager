@@ -7,8 +7,10 @@ test("marks alerts handled, reopens them, pauses and deletes", async ({ page }) 
   const title = page.getByRole("heading", { level: 1 });
   await page.getByRole("button", { name: "Mark handled" }).first().click();
   await expect(page.getByText("All clear")).toBeVisible();
-  await page.getByRole("button", { name: /Show \d+ handled/ }).click();
-  await page.getByRole("button", { name: "Reopen" }).first().click();
+  await expect(page.getByText("Nothing needs your attention")).toBeVisible();
+  await page.getByRole("button", { name: "Handled 1" }).click();
+  await page.getByRole("button", { name: "Reopen" }).click();
+  await expect(page.getByText("You haven't marked any of this stack's alerts as handled.")).toBeVisible();
   await expect(title.getByText("High")).toBeVisible();
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(title.getByText("Paused")).toBeVisible();

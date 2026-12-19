@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Alert } from "./alerts";
+import type { Rating, Status, toQuery } from "./filters";
 import { toMatchInput, type Stack, type StackSummary } from "./stacks";
 
 // Asks the API which alerts apply to your stacks. The browser only talks to this
@@ -14,9 +15,18 @@ export type SourceStatus = {
   sources: { name: string; label: string; succeeded: string | null; late: boolean; error: string | null }[];
 };
 export type Summary = { stacks: Record<string, StackSummary>; latest: Alert[]; status: SourceStatus };
-export type View = "open" | "vulnerabilities" | "news" | "all";
+/** How many alerts each choice of a filter would give, with the other filters as they are. */
+export type AlertCounts = {
+  status: Record<Status, number>;
+  kinds: Record<Alert["kind"], number>;
+  severities: Record<Rating, number>;
+  /** For every tool in the stacks. */
+  tools: Record<string, number>;
+};
 export type StackAlert = Alert & { stacks: string[]; open: boolean };
-export type AlertList = { counts: Record<View, number>; alerts: StackAlert[] };
+export type AlertMatches = { counts: AlertCounts; alerts: StackAlert[] };
+type Query = ReturnType<typeof toQuery>;
+type AlertQuestion = Partial<Query> & { stacks: object[]; limit: number };
 export type Explanation = {
   stacks: {
     id: string;
@@ -54,17 +64,22 @@ function ask(question: string, body: string, maxAge: number): Promise<unknown> {
   return answer;
 }
 
-export type Result<T> = {
+export type Result<T, Input> = {
   /** Null until the first answer. While a newer one loads, this is the previous one. */
   data: T | null;
+  /** The question that `data` answers. */
+  asked: Input | null;
+  /** Whether `data` is missing, or answers an earlier question. */
+  loading: boolean;
   failed: boolean;
   retry: () => void;
 };
 
 /** Asks again every few minutes, and when you come back to the page. Null asks nothing. */
-function useMatch<T>(question: string, input: object | null): Result<T> {
+function useMatch<T, Input extends object>(question: string, input: Input | null): Result<T, Input> {
   const body = input && JSON.stringify(input);
-  const [state, setState] = useState<{ data: T | null; failed: boolean }>({ data: null, failed: false });
+  const [answer, setAnswer] = useState<{ body: string; asked: Input; data: T } | null>(null);
+  const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -72,8 +87,12 @@ function useMatch<T>(question: string, input: object | null): Result<T> {
     let current = true;
     const load = (maxAge: number) =>
       ask(question, body, maxAge).then(
-        (data) => current && setState({ data: data as T, failed: false }),
-        () => current && setState(({ data }) => ({ data, failed: true })),
+        (data) => {
+          if (!current) return;
+          setAnswer({ body, asked: JSON.parse(body), data: data as T });
+          setFailed(false);
+        },
+        () => current && setFailed(true),
       );
     const onReturn = () => document.visibilityState === "visible" && load(MINUTE);
     load(5_000);
@@ -86,19 +105,30 @@ function useMatch<T>(question: string, input: object | null): Result<T> {
     };
   }, [question, body, attempt]);
 
-  return { ...state, retry: () => setAttempt((count) => count + 1) };
+  return {
+    data: answer?.data ?? null,
+    asked: answer?.asked ?? null,
+    loading: body !== (answer?.body ?? null),
+    failed,
+    retry: () => setAttempt((count) => count + 1),
+  };
 }
 
 /** Status and history of each stack. Null while stacks are still loading. */
 export function useSummary(stacks: Stack[] | null) {
-  return useMatch<Summary>("summary", stacks && { stacks: stacks.map(toMatchInput) });
+  return useMatch<Summary, object>("summary", stacks && { stacks: stacks.map(toMatchInput) });
 }
 
-export function useAlerts(stacks: Stack[] | null, view: View, limit: number) {
-  return useMatch<AlertList>("alerts", stacks && { stacks: stacks.map(toMatchInput), view, limit });
+/** The alerts of one or more stacks. Without a query, it's the open ones, newest first. */
+export function useAlerts(stacks: Stack[], query: Partial<Query>, limit: number) {
+  return useMatch<AlertMatches, AlertQuestion>("alerts", {
+    stacks: stacks.map(toMatchInput),
+    ...query,
+    limit,
+  });
 }
 
 /** What one alert means for each stack. */
 export function useExplanation(stacks: Stack[] | null, alertId: string) {
-  return useMatch<Explanation>("alert", stacks && { stacks: stacks.map(toMatchInput), alert: alertId });
+  return useMatch<Explanation, object>("alert", stacks && { stacks: stacks.map(toMatchInput), alert: alertId });
 }

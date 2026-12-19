@@ -61,7 +61,7 @@ Everything is read-only JSON on port 4000. Stacks are sent along with each quest
 | `/status` | When each source last worked. `late` means it has missed three rounds. |
 | `/health` | Whether the API is running |
 | `POST /match/summary` | The status of each stack, its past year by week, and the latest open alerts |
-| `POST /match/alerts` | The alerts of one or more stacks |
+| `POST /match/alerts` | The alerts of one or more stacks, filtered and sorted |
 | `POST /match/alert` | What one alert means for each stack, and why a stack isn't alerted |
 
 `/alerts` takes these filters:
@@ -75,11 +75,12 @@ Everything is read-only JSON on port 4000. Stacks are sent along with each quest
 | `since` | `since=2026-12-01` |
 | `limit`, `offset` | `limit=50&offset=100`. The limit can be up to 200. |
 
-This asks for the open alerts of a stack that runs PostgreSQL 18.3:
+This asks for the open high and critical alerts of a stack that runs PostgreSQL 18.3, with the most severe first:
 
 ```bash
 curl http://localhost:4000/match/alerts -d '{
-  "view": "open",
+  "severities": ["critical", "high"],
+  "sort": "severity",
   "stacks": [{
     "id": "shop",
     "tools": [{ "id": "postgresql", "version": "18.3", "since": "2026-12-01" }],
@@ -89,7 +90,19 @@ curl http://localhost:4000/match/alerts -d '{
 }'
 ```
 
-`view` can be `open`, `vulnerabilities`, `news` or `all`. `since` is the date that decides about alerts with an unknown answer.
+A tool's `since` is the date that decides about alerts with an unknown answer. Next to `stacks`, all of these are optional:
+
+| Field | Values |
+| --- | --- |
+| `status` | `open` (the default), `handled` or `all` |
+| `kinds` | A list with any of `vulnerability`, `end-of-life`, `release` and `incident`. The app shows the last two as "Announcement". |
+| `severities` | A list with any of `critical`, `high`, `medium`, `low` and `unrated`. News has no severity, so this leaves it out. |
+| `tools` | A list of tools, such as `["linux", "mysql"]` |
+| `since` | The first day to include, such as `2026-12-01` |
+| `sort` | `newest` (the default), `oldest` or `severity` |
+| `limit` | Up to 1000. The default is 50. |
+
+The answer also has `counts`: how many alerts each status, type, severity and tool would give, with the other filters as they are.
 
 ## What it can't see yet
 

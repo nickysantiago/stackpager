@@ -82,6 +82,8 @@ export const NEXTJS = { id: "ghsa-aaaa-bbbb-0002", title: "Next.js: Cached pages
 export const LINUX_END = { id: "linux-6-12-end-of-life", title: "Linux 6.12 is no longer supported" };
 /** Storefront has this kind of news turned off. */
 export const POSTGRES_RELEASE = { id: "postgresql-19-release", title: "PostgreSQL 19 released" };
+/** The only announcement anyone gets. Back office is on Django 6.1.4, and wants to hear about releases. */
+export const DJANGO_RELEASE = { id: "django-6-2-release", title: "Django 6.2 released" };
 /** Enough for Back office to need a second page. */
 export const NGINX_COUNT = 30;
 export const nginxTitle = (number: number) => `NGINX flaw number ${number}`;
@@ -107,6 +109,8 @@ export const cveRecords = [
   }),
   cveRecord(POSTGRES.cve, {
     title: POSTGRES.title,
+    // As long as the names of functions in real alerts, which have to wrap on a phone.
+    description: "query_planner_execute_parallel_append_path() mixes up two types.",
     days: 20,
     score: 8.1,
     vector: "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
@@ -189,6 +193,7 @@ const line = (tool: string, name: string, label: string, released: number, ended
 export const releaseLines = [
   line("linux", "6.12", "Linux 6.12", 700, 8),
   line("postgresql", "19", "PostgreSQL 19", 5, null),
+  line("django", "6.2", "Django 6.2", 6, null),
 ];
 
 export const epss = [

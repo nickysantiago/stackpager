@@ -1,6 +1,7 @@
 import {
   cveRecords,
   daysAgo,
+  DJANGO_RELEASE,
   FASTAPI,
   githubAdvisories,
   LINUX_END,
@@ -114,6 +115,7 @@ test("every alert has a page that ends with comments", async ({ page }) => {
     ...githubAdvisories.map(({ ghsa_id, summary }) => ({ id: ghsa_id.toLowerCase(), title: summary })),
     LINUX_END,
     POSTGRES_RELEASE,
+    DJANGO_RELEASE,
   ];
   for (const { id, title } of alerts) {
     const response = await page.goto(`/alerts/${id}`);
@@ -157,7 +159,7 @@ test.describe("affected stacks", () => {
     await expect(reopen).toBeVisible();
 
     await open(page, "/stacks/storefront");
-    await expect(page.getByRole("button", { name: "Show 1 handled" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Handled 1" })).toBeVisible();
     await expect(page.locator("main").getByText(NODE.title)).toHaveCount(0);
 
     await open(page, pathOf(NODE));

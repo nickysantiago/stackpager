@@ -3,10 +3,10 @@
 import { Check, CircleCheck, Mail, Pause, Pencil, Play, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { newsLabels, severityLabels } from "@/lib/alerts";
 import { categories, resolveTools } from "@/lib/catalog";
-import { useAlerts, useSummary } from "@/lib/matches";
+import { useSummary } from "@/lib/matches";
 import { deleteStack, setHandled, setPaused, useStacks } from "@/lib/stack-store";
 import { stackStatus, type Stack } from "@/lib/stacks";
 import { listNames } from "@/lib/text";
@@ -15,9 +15,8 @@ import { AlertRow } from "../alert-row";
 import { buttonClass } from "../button";
 import { StatusDot, statusLabels, statusStyles } from "../status";
 import { ToolIcon } from "../tool-icon";
-import { LoadError } from "./load-error";
+import { AlertList } from "./alert-list";
 import { LoadingPanel, PageHeader, Panel } from "./panel";
-import { PAGE, ShowMore } from "./show-more";
 import { StackNotFound } from "./stack-not-found";
 
 function DeleteButton({ stack }: { stack: Stack }) {
@@ -65,6 +64,12 @@ function DeleteButton({ stack }: { stack: Stack }) {
 
 type Notice = "created" | "saved";
 
+const empty = {
+  open: "Nothing needs your attention. New alerts will show up here.",
+  handled: "You haven't marked any of this stack's alerts as handled.",
+  all: "No alerts for this stack yet.",
+};
+
 function SavedNotice({ notice, stack, onDismiss }: { notice: Notice; stack: Stack; onDismiss: () => void }) {
   return (
     <div role="status" className="flex items-start gap-3 rounded-xl border border-clear/30 bg-clear/8 px-5 py-4">
@@ -87,24 +92,32 @@ function SavedNotice({ notice, stack, onDismiss }: { notice: Notice; stack: Stac
 export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
   const stacks = useStacks();
   const router = useRouter();
-  const [showHandled, setShowHandled] = useState(false);
-  const [limit, setLimit] = useState(PAGE);
   const stack = stacks?.find((entry) => entry.id === id);
-  const view = showHandled ? "all" : "open";
   const summary = useSummary(stacks).data?.stacks[id];
-  const { data, failed, retry } = useAlerts(stack ? [stack] : null, view, limit);
 
   if (!stacks) return <LoadingPanel />;
   if (!stack) return <StackNotFound />;
 
   const status = stackStatus(stack, summary);
-  const handledCount = data ? data.counts.all - data.counts.open : 0;
-  // What was just handled goes right away, without waiting for the new list.
-  const visible = data?.alerts.filter((alert) => showHandled || !stack.handled.includes(alert.id)) ?? [];
   const withoutVersion = resolveTools(stack.toolIds).filter((tool) => tool.version && !stack.versions[tool.id]);
   const partlyWatched = resolveTools(stack.toolIds).filter(({ coverage }) => coverage === "partial");
   const { rules } = stack;
   const editHref = `/stacks/${stack.id}/edit`;
+  const versionNotice = withoutVersion.length > 0 && (
+    <p className="border-b border-line px-5 py-3 text-[13px] text-ink-2">
+      {withoutVersion.length > 3
+        ? `${withoutVersion.length} tools have no version`
+        : `${listNames(withoutVersion.map(({ name }) => name))} ${withoutVersion.length === 1 ? "has" : "have"} no version`}
+      , so only recent alerts are shown for {withoutVersion.length === 1 ? "it" : "them"}, whether or not you&apos;re
+      affected.{" "}
+      <Link
+        href={editHref}
+        className="text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink-3"
+      >
+        Add {withoutVersion.length === 1 ? "a version" : "versions"}
+      </Link>
+    </p>
+  );
 
   return (
     <div className="space-y-6">
@@ -112,7 +125,13 @@ export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
         <SavedNotice
           notice={notice}
           stack={stack}
-          onDismiss={() => router.replace(`/stacks/${stack.id}`, { scroll: false })}
+          onDismiss={() => {
+            // Filters stay in the address.
+            const params = new URLSearchParams(window.location.search);
+            params.delete("created");
+            params.delete("saved");
+            router.replace(`/stacks/${stack.id}?${params}`.replace(/\?$/, ""), { scroll: false });
+          }}
         />
       )}
 
@@ -148,7 +167,7 @@ export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
         <DeleteButton stack={stack} />
       </PageHeader>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="space-y-6">
           <Panel className="p-5">
             <h2 className="text-sm font-medium">Vulnerabilities by week</h2>
@@ -162,82 +181,25 @@ export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
             </div>
           </Panel>
 
-          <Panel>
-            <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3.5">
-              <h2 className="text-sm font-medium">
-                {showHandled ? "All alerts" : "Open alerts"}{" "}
-                {data && <span className="text-ink-3 tabular-nums">{data.counts[view].toLocaleString("en-US")}</span>}
-              </h2>
-              {handledCount > 0 && (
-                <button
-                  type="button"
-                  className="text-[13px] text-ink-2 hover:text-ink"
-                  onClick={() => {
-                    setShowHandled(!showHandled);
-                    setLimit(PAGE);
-                  }}
-                >
-                  {showHandled ? "Hide handled" : `Show ${handledCount} handled`}
-                </button>
-              )}
-            </div>
-            {withoutVersion.length > 0 && (
-              <p className="border-b border-line px-5 py-3 text-[13px] text-ink-2">
-                {withoutVersion.length > 3
-                  ? `${withoutVersion.length} tools have no version`
-                  : `${listNames(withoutVersion.map(({ name }) => name))} ${withoutVersion.length === 1 ? "has" : "have"} no version`}
-                , so only recent alerts are shown for {withoutVersion.length === 1 ? "it" : "them"}, whether or not
-                you&apos;re affected.{" "}
-                <Link
-                  href={editHref}
-                  className="text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink-3"
-                >
-                  Add {withoutVersion.length === 1 ? "a version" : "versions"}
-                </Link>
-              </p>
-            )}
-            {!data ? (
-              failed ? (
-                <LoadError onRetry={retry} />
-              ) : (
-                <div className="h-52 animate-pulse" />
-              )
-            ) : visible.length === 0 ? (
-              <p className="px-5 py-14 text-center text-sm text-ink-2">
-                Nothing needs your attention. New alerts will show up here and in your inbox.
-              </p>
-            ) : (
-              <ul className="divide-y divide-line">
-                {visible.map((alert) => {
-                  const handled = stack.handled.includes(alert.id);
-                  return (
-                    <AlertRow
-                      key={alert.id}
-                      alert={alert}
-                      handled={handled}
-                      action={
-                        <button
-                          type="button"
-                          className={buttonClass(handled ? "ghost" : "secondary", "sm")}
-                          onClick={() => setHandled(stack.id, alert.id, !handled)}
-                        >
-                          {!handled && <Check className="size-4" aria-hidden="true" />}
-                          {handled ? "Reopen" : "Mark handled"}
-                        </button>
-                      }
-                    />
-                  );
-                })}
-              </ul>
-            )}
-            {data && (
-              <ShowMore
-                shown={data.alerts.length}
-                total={data.counts[view]}
-                onMore={() => setLimit(data.alerts.length + PAGE)}
+          <AlertList title="Alerts" stacks={[stack]} notice={versionNotice} empty={empty}>
+            {(alert, handled) => (
+              <AlertRow
+                key={alert.id}
+                alert={alert}
+                handled={handled}
+                action={
+                  <button
+                    type="button"
+                    className={buttonClass(handled ? "ghost" : "secondary", "sm")}
+                    onClick={() => setHandled(stack.id, alert.id, !handled)}
+                  >
+                    {!handled && <Check className="size-4" aria-hidden="true" />}
+                    {handled ? "Reopen" : "Mark handled"}
+                  </button>
+                }
               />
             )}
-          </Panel>
+          </AlertList>
         </div>
 
         <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-1">

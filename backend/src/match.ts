@@ -40,7 +40,10 @@ export class InvalidInput extends Error {}
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Checks what came in over the network. Everything the rest of this file relies on is checked here. */
+const isDayOrEmpty = (value: unknown): value is string =>
+  typeof value === "string" && /^(\d{4}-\d\d-\d\d)?$/.test(value);
+
+/** Checks the stacks that came in over the network. The rest of this file relies on it. */
 export function readStacks(input: unknown): StackInput[] {
   const check = (ok: boolean, message: string) => {
     if (!ok) throw new InvalidInput(message);
@@ -65,8 +68,8 @@ export function readStacks(input: unknown): StackInput[] {
         const { id: toolId, version = "", since = "" } = tool;
         check(typeof toolId === "string" && Object.hasOwn(tools, toolId), `unknown tool: ${toolId}`);
         check(typeof version === "string" && version.length <= 60, "version must be a short text");
-        check(typeof since === "string" && /^(\d{4}-\d\d-\d\d)?$/.test(since), "since must be a date like 2026-01-31");
-        return { id: toolId as string, version: (version as string).trim(), since: since as string };
+        if (!isDayOrEmpty(since)) throw new InvalidInput("since must be a date like 2026-01-31");
+        return { id: toolId as string, version: (version as string).trim(), since };
       }),
       minSeverity: minSeverity as string,
       news: news as string[],
@@ -257,27 +260,91 @@ export async function summarize(sql: Sql, stacks: StackInput[]) {
   return { stacks: summaries, latest };
 }
 
-const VIEWS = ["open", "vulnerabilities", "news", "all"] as const;
-export type View = (typeof VIEWS)[number];
+const STATUSES = ["open", "handled", "all"];
+const KINDS = ["vulnerability", ...NEWS];
+/** "unrated" is for vulnerabilities. News has no severity at all. */
+const RATINGS = [...SEVERITIES, "unrated"];
 type Item = Awaited<ReturnType<typeof matchStacks>>[number];
-const inView = (item: Item, view: View) =>
-  view === "open"
-    ? item.open
-    : view === "vulnerabilities"
-      ? item.kind === "vulnerability"
-      : view === "news"
-        ? item.kind !== "vulnerability"
-        : true;
 
-export function readView(view: unknown): View {
-  if (!VIEWS.includes(view as View)) throw new InvalidInput(`view must be one of: ${VIEWS.join(", ")}`);
-  return view as View;
+const ratingOf = ({ kind, severity }: Item) => (kind === "vulnerability" ? (severity ?? "unrated") : null);
+/** Lists start out newest first, and sorting keeps that order for whatever is equal. */
+const SORTS: Record<string, (a: Item, b: Item) => number> = {
+  newest: () => 0,
+  oldest: (a, b) => a.published.localeCompare(b.published),
+  severity: (a, b) => placeOf(a) - placeOf(b) || (b.cvss ?? 0) - (a.cvss ?? 0),
+};
+/** From critical to unrated, and then news. */
+const placeOf = (item: Item) => {
+  const rating = ratingOf(item);
+  return rating ? RATINGS.indexOf(rating) : RATINGS.length;
+};
+
+export type Query = {
+  status: string;
+  /** For these three, an empty set means there's no filter. */
+  kinds: Set<string>;
+  severities: Set<string>;
+  tools: Set<string>;
+  /** The first day to include, or nothing. */
+  since: string;
+  sort: string;
+};
+
+/** Checks the filters and order that came in over the network. Each one is optional. */
+export function readQuery(input: Record<string, unknown>): Query {
+  const { status = "open", sort = "newest", since = "" } = input;
+  if (!STATUSES.includes(status as string)) throw new InvalidInput(`status must be one of: ${STATUSES.join(", ")}`);
+  if (typeof sort !== "string" || !Object.hasOwn(SORTS, sort))
+    throw new InvalidInput(`sort must be one of: ${Object.keys(SORTS).join(", ")}`);
+  if (!isDayOrEmpty(since)) throw new InvalidInput("since must be a date like 2026-01-31");
+  const choices = (name: string, allowed: string[]) => {
+    const value = input[name] ?? [];
+    if (!Array.isArray(value) || !value.every((entry) => allowed.includes(entry)))
+      throw new InvalidInput(`${name} must be a list with any of: ${allowed.join(", ")}`);
+    return new Set<string>(value);
+  };
+  return {
+    status: status as string,
+    kinds: choices("kinds", KINDS),
+    severities: choices("severities", RATINGS),
+    tools: choices("tools", Object.keys(tools)),
+    since,
+    sort,
+  };
 }
 
-export async function listMatches(sql: Sql, stacks: StackInput[], view: View, limit: number) {
-  const items = await matchStacks(sql, stacks);
-  const counts = Object.fromEntries(VIEWS.map((name) => [name, items.filter((item) => inView(item, name)).length]));
-  return { counts, alerts: items.filter((item) => inView(item, view)).slice(0, limit) };
+/** How many alerts there are of each value, with a zero for the ones that don't occur. */
+function countBy(items: Item[], values: string[], valuesOf: (item: Item) => (string | null)[]) {
+  const counts = Object.fromEntries(values.map((value) => [value, 0]));
+  for (const item of items) for (const value of valuesOf(item)) if (value) counts[value]!++;
+  return counts;
+}
+
+export async function listMatches(sql: Sql, stacks: StackInput[], query: Query, limit: number) {
+  const items = (await matchStacks(sql, stacks)).filter(({ published }) => published >= query.since);
+  const has = (chosen: Set<string>, values: (string | null)[]) =>
+    chosen.size === 0 || values.some((value) => value !== null && chosen.has(value));
+  const filters = {
+    status: ({ open }: Item) => query.status === "all" || open === (query.status === "open"),
+    kinds: ({ kind }: Item) => has(query.kinds, [kind]),
+    severities: (item: Item) => has(query.severities, [ratingOf(item)]),
+    tools: ({ toolIds }: Item) => has(query.tools, toolIds),
+  };
+  /** Each filter's own choices are counted without it, so they show what picking another one would give. */
+  const without = (name: keyof typeof filters | null) => {
+    const others = Object.entries(filters).flatMap(([key, filter]) => (key === name ? [] : [filter]));
+    return items.filter((item) => others.every((filter) => filter(item)));
+  };
+  const used = [...new Set(stacks.flatMap((stack) => stack.tools.map(({ id }) => id)))];
+  return {
+    counts: {
+      status: countBy(without("status"), STATUSES, ({ open }) => [open ? "open" : "handled", "all"]),
+      kinds: countBy(without("kinds"), KINDS, ({ kind }) => [kind]),
+      severities: countBy(without("severities"), RATINGS, (item) => [ratingOf(item)]),
+      tools: countBy(without("tools"), used, ({ toolIds }) => toolIds),
+    },
+    alerts: without(null).sort(SORTS[query.sort]).slice(0, limit),
+  };
 }
 
 /** What one alert means for each stack that uses one of its tools. Null if there's no such alert. */

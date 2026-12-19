@@ -6,8 +6,8 @@ import {
   explainAlert,
   InvalidInput,
   listMatches,
+  readQuery,
   readStacks,
-  readView,
   SEVERITIES,
   summarize,
 } from "./match.ts";
@@ -116,11 +116,11 @@ async function getAlert(sql: Sql, id: string) {
 /** Questions about stacks. They're POST requests because a stack is too long for an address. */
 async function match(sql: Sql, path: string, body: unknown): Promise<unknown> {
   if (typeof body !== "object" || body === null) throw new InvalidInput("send a JSON object");
-  const { stacks: input, view, limit, alert } = body as Record<string, unknown>;
+  const { stacks: input, limit, alert, ...query } = body as Record<string, unknown>;
   const stacks = readStacks(input);
   if (path === "/match/summary") return { ...(await summarize(sql, stacks)), status: await getStatus(sql) };
   if (path === "/match/alerts")
-    return listMatches(sql, stacks, readView(view), wholeNumber(String(limit ?? 50), "limit", 50, 1000));
+    return listMatches(sql, stacks, readQuery(query), wholeNumber(String(limit ?? 50), "limit", 50, 1000));
   return explainAlert(sql, stacks, String(alert).toLowerCase());
 }
 

@@ -24,6 +24,11 @@ for (const [path, loaded] of pages) {
       await open(page, path);
       await expect(page.locator("main").getByText(loaded).first()).toBeVisible();
       expect(await horizontalOverflow(page), `${width}px wide`).toBeLessThanOrEqual(0);
+      // A panel that's a little too wide eats the margin before anything scrolls.
+      const margins = await page
+        .locator("main section")
+        .evaluateAll((panels) => panels.map((panel) => innerWidth - panel.getBoundingClientRect().right));
+      if (path !== "/") expect(Math.min(...margins, 16), `${width}px wide`).toBeGreaterThanOrEqual(16);
     }
   });
 }

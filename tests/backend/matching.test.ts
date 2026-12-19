@@ -102,7 +102,7 @@ const stack = (version: string, changes: object = {}) => ({
   ...changes,
 });
 async function ids(...stacks: object[]) {
-  const { status, body } = await ask("alerts", { stacks, view: "open" });
+  const { status, body } = await ask("alerts", { stacks });
   assert.equal(status, 200, JSON.stringify(body));
   return body.alerts.map((alert: any) => alert.id);
 }
@@ -135,25 +135,78 @@ test("follows the stack's settings", async () => {
   assert.deepEqual(await ids(stack("18.3", { minSeverity: "critical", news: [] })), ["cve-2026-1"]);
 });
 
-test("merges stacks, counts each view, and respects the limit", async () => {
+test("merges stacks, and respects the limit", async () => {
   const stacks = [
     stack("18.3", { handled: ["cve-2026-1"] }),
     stack("17.2", { id: "reports", handled: ["cve-2026-4"] }),
     stack("", { id: "cache", tools: [{ id: "redis", version: "8.0.1", since: daysAgo(30) }] }),
   ];
-  const { body } = await ask("alerts", { stacks, view: "all", limit: 2 });
-  assert.deepEqual(body.counts, { open: 3, vulnerabilities: 4, news: 0, all: 4 });
+  const { body } = await ask("alerts", { stacks, status: "all", limit: 2 });
+  assert.deepEqual(body.counts.status, { open: 3, handled: 1, all: 4 });
   assert.equal(body.alerts.length, 2);
-  const all = (await ask("alerts", { stacks, view: "all" })).body.alerts;
+  const all = (await ask("alerts", { stacks, status: "all" })).body.alerts;
   const find = (id: string) => all.find((alert: any) => alert.id === id);
   assert.equal(find("cve-2026-1").open, false);
   assert.deepEqual([find("cve-2026-4").stacks, find("cve-2026-4").open], [["shop", "reports"], true]);
   // Each stack needs another upgrade here, so it names both.
   assert.equal(find("cve-2026-6").action, "Upgrade to 18.4 or 17.10");
   assert.equal(
-    (await ask("alerts", { stacks: stacks.slice(0, 1), view: "all" })).body.alerts.at(-1).action,
+    (await ask("alerts", { stacks: stacks.slice(0, 1), status: "all" })).body.alerts.at(-1).action,
     "Upgrade to 18.4",
   );
+});
+
+test("filters by status, type, severity, tool and date", async () => {
+  const stacks = [
+    stack("18.3", { minSeverity: "low", news: ["end-of-life", "release"], handled: ["cve-2026-2"] }),
+    stack("", { id: "cache", tools: [{ id: "redis", version: "8.0.1" }], minSeverity: "low" }),
+  ];
+  const find = async (query: object) => {
+    const { status, body } = await ask("alerts", { stacks, ...query });
+    assert.equal(status, 200, JSON.stringify(body));
+    return body.alerts.map(({ id }: { id: string }) => id.replace("cve-2026-", ""));
+  };
+  assert.deepEqual(await find({}), ["postgresql-19-release", "1", "3", "4", "7", "6"]);
+  assert.deepEqual(await find({ status: "handled" }), ["2"]);
+  assert.deepEqual(await find({ kinds: ["release", "incident"] }), ["postgresql-19-release"]);
+  assert.deepEqual(await find({ severities: ["critical", "unrated"] }), ["1", "3"]);
+  assert.deepEqual(await find({ tools: ["redis"] }), ["7"]);
+  // The first day counts.
+  assert.deepEqual(await find({ since: daysAgo(4) }), ["postgresql-19-release", "1", "3"]);
+  // Together they narrow things down.
+  assert.deepEqual(await find({ severities: ["high"], tools: ["postgresql"], since: daysAgo(30) }), ["4"]);
+  assert.deepEqual(await find({ kinds: ["release"], severities: ["high"] }), [], "news has no severity");
+});
+
+test("counts what each choice would give, with the other filters as they are", async () => {
+  const stacks = [
+    stack("18.3", { minSeverity: "low", news: ["release"], handled: ["cve-2026-2"] }),
+    stack("", { id: "cache", tools: [{ id: "redis", version: "8.0.1" }] }),
+  ];
+  const count = async (query: object) => (await ask("alerts", { stacks, ...query })).body.counts;
+  const all = await count({});
+  assert.deepEqual(all.status, { open: 6, handled: 1, all: 7 });
+  assert.deepEqual(all.kinds, { vulnerability: 5, "end-of-life": 0, release: 1, incident: 0 });
+  assert.deepEqual(all.severities, { critical: 1, high: 3, medium: 0, low: 0, unrated: 1 });
+  assert.deepEqual(all.tools, { postgresql: 5, redis: 1 });
+
+  const critical = await count({ severities: ["critical"], status: "all" });
+  assert.deepEqual(critical.status, { open: 1, handled: 0, all: 1 });
+  assert.deepEqual(critical.tools, { postgresql: 1, redis: 0 });
+  assert.deepEqual(critical.severities, { critical: 1, high: 3, medium: 1, low: 0, unrated: 1 });
+  assert.deepEqual((await count({ since: daysAgo(5) })).severities.high, 1);
+});
+
+test("sorts by date and by severity", async () => {
+  const everything = stack("18.3", { minSeverity: "low", news: ["release"] });
+  const order = async (sort: string) =>
+    (await ask("alerts", { stacks: [everything], sort })).body.alerts.map(({ id }: { id: string }) =>
+      id.replace("cve-2026-", ""),
+    );
+  assert.deepEqual(await order("newest"), ["postgresql-19-release", "1", "2", "3", "4", "6"]);
+  assert.deepEqual(await order("oldest"), ["6", "4", "3", "2", "1", "postgresql-19-release"]);
+  // 6 has a higher score than 4. After the rated ones come 3, which has no score, and then news.
+  assert.deepEqual(await order("severity"), ["1", "6", "4", "2", "3", "postgresql-19-release"]);
 });
 
 test("sums up each stack, with its history by week", async () => {
@@ -220,8 +273,19 @@ test("turns away bad input", async () => {
     ["too many stacks", { stacks: Array(101).fill(stack("")) }],
   ];
   for (const [name, body] of bad) assert.equal((await ask("summary", body)).status, 400, name);
-  assert.equal((await ask("alerts", { stacks: [], view: "secret" })).status, 400);
-  assert.equal((await ask("alerts", { stacks: [], view: "open", limit: 5000 })).status, 400);
+  for (const query of [
+    { status: "secret" },
+    { sort: "constructor" },
+    { sort: ["newest"] },
+    { since: "last month" },
+    { kinds: ["gossip"] },
+    { kinds: "vulnerability" },
+    { severities: ["high", null] },
+    { tools: ["nope"] },
+    { limit: 5000 },
+  ]) {
+    assert.equal((await ask("alerts", { stacks: [], ...query })).status, 400, JSON.stringify(query));
+  }
   assert.equal((await ask("other", { stacks: [] })).status, 405);
   assert.equal((await fetch(`${address}/match/summary`)).status, 405);
   // A strange version is fine. It just can't be compared.

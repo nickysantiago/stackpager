@@ -23,7 +23,7 @@ type PreviewProps = { stackName: string; toolIds: string[]; versions: Record<str
 /** Shows the last email that these settings would have sent. */
 export function EmailPreview({ stackName, toolIds, versions, rules }: PreviewProps) {
   const stack = completeStack({ id: "preview", name: stackName, toolIds, versions, rules, paused: false, handled: [] });
-  const { data, failed, retry } = useAlerts([stack], "open", 200);
+  const { data, failed, retry } = useAlerts([stack], {}, 200);
   // Everything that came out on the last day with alerts.
   const latest = data?.alerts.filter(({ published }) => published === data.alerts[0].published) ?? [];
   return (

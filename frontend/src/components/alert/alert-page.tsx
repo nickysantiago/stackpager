@@ -1,4 +1,3 @@
-import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatDate, type AlertDetail } from "@/lib/alerts";
@@ -11,6 +10,7 @@ import { Panel } from "../app/panel";
 import { ToolIcon } from "../tool-icon";
 import { AffectedStacks } from "./affected-stacks";
 import { AffectedVersions } from "./affected-versions";
+import { BackLink } from "./back-link";
 import { Comments } from "./comments";
 import { RelatedLinks } from "./related-links";
 import { RiskPanel } from "./risk-panel";
@@ -33,10 +33,7 @@ export function AlertPage({ alert, related }: { alert: AlertDetail; related: Rel
   return (
     <div className="space-y-6">
       <header>
-        <Link href="/alerts" className="inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink">
-          <ChevronLeft className="size-4" aria-hidden="true" />
-          Alerts
-        </Link>
+        <BackLink />
         <div className="mt-4 flex items-start gap-4">
           <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-line bg-raised">
             {tool && <ToolIcon tool={tool} colored className="size-6" />}

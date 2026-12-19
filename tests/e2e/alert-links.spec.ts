@@ -1,4 +1,4 @@
-import { MONGODB, NGINX_COUNT } from "./data";
+import { MONGODB } from "./data";
 import { expect, open, test } from "./fixtures";
 
 const ALERT_PAGE = /\/alerts\/.+/;
@@ -57,24 +57,4 @@ test("opens with the keyboard", async ({ page }) => {
   await page.locator("main a[href^='/alerts/']").first().focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(ALERT_PAGE);
-});
-
-test("filters the list, and shows more when asked", async ({ page }) => {
-  await open(page, "/alerts");
-  const rows = page.locator("main li h3");
-  const filter = (name: string) => page.getByRole("button", { name: new RegExp(`^${name} \\d+$`) });
-  await expect(rows).toHaveCount(25);
-  await page.getByRole("button", { name: "Show more" }).click();
-  // NGINX, plus two vulnerabilities and one end of support in Storefront, and one in Reporting API.
-  const total = NGINX_COUNT + 4;
-  await expect(rows).toHaveCount(total);
-  await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
-
-  await expect(filter("Open")).toHaveText(`Open ${total}`);
-  await expect(filter("Vulnerabilities")).toHaveText(`Vulnerabilities ${total - 1}`);
-  await filter("News").click();
-  await expect(rows).toHaveCount(1);
-  await expect(page.locator("main li").getByText("End of life")).toBeVisible();
-  await filter("All").click();
-  await expect(rows).toHaveCount(25);
 });
