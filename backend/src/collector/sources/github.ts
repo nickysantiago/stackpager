@@ -5,9 +5,9 @@ import {
   type Advisory,
   type AffectedProduct,
   type Severity,
-} from "../advisory.ts";
+} from "../../shared/advisory.ts";
 import { request } from "../fetch.ts";
-import { toolsForPackage, type Ecosystem } from "../tools.ts";
+import { toolsForPackage, type Ecosystem } from "../../shared/tools.ts";
 
 type GithubAdvisory = {
   ghsa_id: string;

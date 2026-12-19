@@ -107,7 +107,7 @@ Paths are relative to `frontend/src/`.
 
 | Path | What it holds |
 | --- | --- |
-| `lib/catalog.ts` | Categories and tools in the picker. Add a tool here and in `backend/src/tools.ts`. |
+| `lib/catalog.ts` | Categories and tools in the picker. Add a tool here and in `backend/src/shared/tools.ts`. |
 | `lib/tech-icons.ts` | Logo paths from Simple Icons, with a color for each theme |
 | `lib/alerts.ts` | What an alert looks like, as the API sends it |
 | `lib/matches.ts` | Asks which alerts apply to your stacks |

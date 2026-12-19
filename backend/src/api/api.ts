@@ -1,6 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { sources } from "./collect.ts";
-import { connect, migrate, type Sql } from "./db.ts";
+import { connect, migrate, type Sql } from "../shared/db.ts";
 import {
   describeAction,
   explainAlert,
@@ -11,7 +10,8 @@ import {
   SEVERITIES,
   summarize,
 } from "./match.ts";
-import { tools } from "./tools.ts";
+import { sourceInfo } from "../shared/source-info.ts";
+import { tools } from "../shared/tools.ts";
 
 // An API over public data. Stacks are sent along with each request and never
 // saved, because there's no sign-in yet to keep them private.
@@ -34,7 +34,7 @@ function wholeNumber(value: string | null, name: string, fallback: number, max: 
 /** Sources that haven't worked for three rounds. Without this, "no alerts" could just mean "not looking". */
 async function getStatus(sql: Sql) {
   const rows = new Map((await sql`select * from sources`).map((row) => [row.name, row]));
-  const list = sources.map(({ name, label, every }) => {
+  const list = Object.values(sourceInfo).map(({ name, label, every }) => {
     const row = rows.get(name);
     const late = !row?.succeeded_at || Date.now() - row.succeeded_at.getTime() > 3 * every;
     return {

@@ -4,9 +4,9 @@
   "type": "module",
   "engines": { "node": ">=24" },
   "scripts": {
-    "api": "node src/api.ts",
-    "collector": "node src/collector.ts",
-    "collect": "node src/collect.ts",
+    "api": "node src/api/api.ts",
+    "collector": "node src/collector/collector.ts",
+    "collect": "node src/collector/collect.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

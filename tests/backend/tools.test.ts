@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allTools } from "../../frontend/src/lib/catalog.ts";
-import { toolsForPackage, toolsForProduct, tools } from "../../backend/src/tools.ts";
+import { toolsForPackage, toolsForProduct, tools } from "../../backend/src/shared/tools.ts";
 
 test("every tool people can pick is in the backend's list, and no others", () => {
   assert.deepEqual(Object.keys(tools).sort(), allTools.map(({ id }) => id).sort());

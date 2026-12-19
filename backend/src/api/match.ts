@@ -1,7 +1,7 @@
-import type { AffectedProduct } from "./advisory.ts";
-import type { Sql } from "./db.ts";
-import { daysAgo } from "./store.ts";
-import { tools } from "./tools.ts";
+import type { AffectedProduct } from "../shared/advisory.ts";
+import type { Sql } from "../shared/db.ts";
+import { daysAgo } from "../shared/dates.ts";
+import { tools } from "../shared/tools.ts";
 import { checkVersion, describeFix, type Answer } from "./versions.ts";
 
 // Decides which alerts a stack gets. Emails will use the same rules.

@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import type { Advisory } from "../../backend/src/advisory.ts";
-import { rebuildReleaseNews, rebuildVulnerabilities } from "../../backend/src/alerts.ts";
-import { createApi } from "../../backend/src/api.ts";
-import { connect, migrate } from "../../backend/src/db.ts";
-import { parseCveRecord } from "../../backend/src/sources/cve-record.ts";
-import { daysAgo, saveAdvisories } from "../../backend/src/store.ts";
+import type { Advisory } from "../../backend/src/shared/advisory.ts";
+import { rebuildReleaseNews, rebuildVulnerabilities } from "../../backend/src/collector/alerts.ts";
+import { createApi } from "../../backend/src/api/api.ts";
+import { connect, migrate } from "../../backend/src/shared/db.ts";
+import { parseCveRecord } from "../../backend/src/collector/sources/cve-record.ts";
+import { saveAdvisories } from "../../backend/src/collector/store.ts";
+import { daysAgo } from "../../backend/src/shared/dates.ts";
 import { cveRecord, postgres } from "./helpers.ts";
 
 // Which alerts a stack gets, asked through the API on a real database.

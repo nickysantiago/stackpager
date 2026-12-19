@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mergeAdvisories, releaseAlerts } from "../../backend/src/alerts.ts";
-import { parseCveRecord } from "../../backend/src/sources/cve-record.ts";
-import { parseGithubAdvisory } from "../../backend/src/sources/github.ts";
+import { mergeAdvisories, releaseAlerts } from "../../backend/src/collector/alerts.ts";
+import { parseCveRecord } from "../../backend/src/collector/sources/cve-record.ts";
+import { parseGithubAdvisory } from "../../backend/src/collector/sources/github.ts";
 import { cveRecord, githubAdvisory } from "./helpers.ts";
 
 test("the same CVE from two sources becomes one alert", () => {

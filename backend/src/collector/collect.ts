@@ -1,24 +1,21 @@
 import { createHash } from "node:crypto";
+import type { Advisory } from "../shared/advisory.ts";
+import { daysAgo } from "../shared/dates.ts";
+import { connect, migrate, type Sql } from "../shared/db.ts";
+import { sourceInfo, type SourceInfo } from "../shared/source-info.ts";
+import { packagesByEcosystem, toolsVersion } from "../shared/tools.ts";
 import { rebuildReleaseNews, rebuildVulnerabilities } from "./alerts.ts";
-import type { Advisory } from "./advisory.ts";
-import { connect, migrate, type Sql } from "./db.ts";
 import { changeFiles, findArchive, readArchive, readChangeFile, releasesSince } from "./sources/cve-list.ts";
 import { parseCveRecord, type CveRecord } from "./sources/cve-record.ts";
 import { fetchReleaseLines } from "./sources/endoflife.ts";
 import { fetchEpss, fetchExploited } from "./sources/exploitation.ts";
 import { fetchGithubAdvisories, parseGithubAdvisory } from "./sources/github.ts";
-import { daysAgo, HISTORY_DAYS, removeAdvisories, removeUnseen, saveAdvisories, toJson } from "./store.ts";
-import { packagesByEcosystem, toolsVersion } from "./tools.ts";
+import { HISTORY_DAYS, removeAdvisories, removeUnseen, saveAdvisories, toJson } from "./store.ts";
 
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const RETRY = 15 * MINUTE;
+const HOUR = 60 * 60_000;
+const RETRY = HOUR / 4;
 
-export type Source = {
-  name: string;
-  label: string;
-  /** How often to check. */
-  every: number;
+export type Source = SourceInfo & {
   /** Collects what changed since the last run and returns where to continue next time. */
   run(sql: Sql, cursor: unknown): Promise<unknown>;
 };
@@ -71,9 +68,7 @@ async function store<Raw>(
 type GithubCursor = { tools: string; checked: string };
 
 const github: Source = {
-  name: "github",
-  label: "GitHub Advisories",
-  every: 15 * MINUTE,
+  ...sourceInfo.github,
   async run(sql, saved) {
     const cursor = saved as GithubCursor | null;
     const started = new Date();
@@ -96,9 +91,7 @@ const github: Source = {
 type CveCursor = { tools: string; release: string };
 
 const cve: Source = {
-  name: "cve",
-  label: "CVE list",
-  every: 30 * MINUTE,
+  ...sourceInfo.cve,
   async run(sql, saved) {
     const cursor = saved as CveCursor | null;
     const published = daysAgo(HISTORY_DAYS);
@@ -134,9 +127,7 @@ const cve: Source = {
 };
 
 const exploited: Source = {
-  name: "exploited",
-  label: "CISA exploited vulnerabilities",
-  every: HOUR,
+  ...sourceInfo.exploited,
   async run(sql) {
     const entries = await fetchExploited();
     if (entries.length === 0) throw new Error("CISA's catalog came back empty");
@@ -150,9 +141,7 @@ const exploited: Source = {
 };
 
 const epss: Source = {
-  name: "epss",
-  label: "Exploit probability (EPSS)",
-  every: 6 * HOUR,
+  ...sourceInfo.epss,
   async run(sql, saved) {
     const cursor = saved as { date: string } | null;
     const { date, scores } = await fetchEpss();
@@ -170,9 +159,7 @@ const epss: Source = {
 };
 
 const releases: Source = {
-  name: "releases",
-  label: "endoflife.date",
-  every: 12 * HOUR,
+  ...sourceInfo.releases,
   async run(sql) {
     const lines = await fetchReleaseLines();
     await sql.begin(async (tx) => {
@@ -217,7 +204,7 @@ export async function runSource(sql: Sql, source: Source): Promise<boolean> {
   }
 }
 
-// node src/collect.ts [source...] runs sources once, without waiting for the schedule.
+// node src/collector/collect.ts [source...] runs sources once, without waiting for the schedule.
 if (import.meta.main) {
   const wanted = process.argv.slice(2);
   const unknown = wanted.filter((name) => !sources.some((source) => source.name === name));

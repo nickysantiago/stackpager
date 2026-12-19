@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { connect, migrate } from "../shared/db.ts";
 import { isDue, runSource, sources } from "./collect.ts";
-import { connect, migrate } from "./db.ts";
 
 // Checks every source on its own schedule, one at a time. The times are kept in
 // the database, so a restart doesn't make it check everything again.

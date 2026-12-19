@@ -5,12 +5,12 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { createApi } from "../../backend/src/api.ts";
-import { isDue, runSource, sources } from "../../backend/src/collect.ts";
-import { connect, migrate } from "../../backend/src/db.ts";
-import { changeFiles, type Release } from "../../backend/src/sources/cve-list.ts";
-import { daysAgo } from "../../backend/src/store.ts";
-import { tools } from "../../backend/src/tools.ts";
+import { createApi } from "../../backend/src/api/api.ts";
+import { isDue, runSource, sources } from "../../backend/src/collector/collect.ts";
+import { connect, migrate } from "../../backend/src/shared/db.ts";
+import { changeFiles, type Release } from "../../backend/src/collector/sources/cve-list.ts";
+import { daysAgo } from "../../backend/src/shared/dates.ts";
+import { tools } from "../../backend/src/shared/tools.ts";
 import { type Answer, cveRecord, fakeInternet, githubAdvisory, postgres, zip } from "./helpers.ts";
 
 // Runs the collectors and the API together on a real database, with fake sources.

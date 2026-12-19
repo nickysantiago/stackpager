@@ -4,6 +4,19 @@ Collects vulnerabilities and release news for every tool in the catalog, and ser
 
 Everyone's stacks are checked against the same collected data, so the number of requests to each source stays the same however many people use Stackpager.
 
+## Layout
+
+The API and the collector run in separate containers. They share one image, because they use the same tools and the same database tables.
+
+| Folder | What's in it |
+| --- | --- |
+| [`src/api`](src/api) | Answers the app's questions. Starts with `api.ts`. |
+| [`src/collector`](src/collector) | Reads the sources and saves alerts. Starts with `collector.ts`. |
+| [`src/shared`](src/shared) | What both need: the list of tools, the sources' names and schedules, and the database connection |
+| [`migrations`](migrations) | The database tables. Whichever container starts first creates them. |
+
+The API and the collector never import from each other, and a test checks that. Code that both need goes in `shared`.
+
 ## Sources
 
 | Name | Source | What it adds | Checked every |
@@ -19,29 +32,31 @@ A source that fails is tried again after at most 15 minutes, and keeps the data 
 To check a source right away, name it. Without a name, this checks all of them:
 
 ```bash
-docker compose exec collector node src/collect.ts github
+docker compose exec collector node src/collector/collect.ts github
 ```
 
 ## From record to alert
 
-1. [`src/tools.ts`](src/tools.ts) lists the packages and products that belong to each tool. Records about anything else are skipped.
+1. [`shared/tools.ts`](src/shared/tools.ts) lists the packages and products that belong to each tool. Records about anything else are skipped.
 2. Each record is saved in `advisories`, as its source describes it.
-3. [`src/alerts.ts`](src/alerts.ts) combines records about the same CVE into one alert.
+3. [`collector/alerts.ts`](src/collector/alerts.ts) combines records about the same CVE into one alert.
 4. Exploit data is added when an alert is read, so it's always the latest.
 
-The first run loads the past year. After that, only changes are read. Changing `src/tools.ts` loads the year again on the next start. If you change how records are read, raise `PARSER_VERSION` in [`src/collect.ts`](src/collect.ts) to do the same.
+The first run loads the past year. After that, only changes are read. Changing `shared/tools.ts` loads the year again on the next start. If you change how records are read, raise `PARSER_VERSION` in [`collector/collect.ts`](src/collector/collect.ts) to do the same.
 
 When a source doesn't say which versions are affected, or says it in a way the collector can't read, the alert has an empty `versions` list. It means "unknown", not "safe".
 
 ## From alert to stack
 
-[`src/match.ts`](src/match.ts) decides which alerts a stack gets. [`src/versions.ts`](src/versions.ts) compares the stack's versions with the affected ones, and has three answers:
+[`api/match.ts`](src/api/match.ts) decides which alerts a stack gets. [`api/versions.ts`](src/api/versions.ts) compares the stack's versions with the affected ones, and has three answers:
 
 | Is the version affected? | The stack gets the alert |
 | --- | --- |
-| Yes | Always, however old it is |
+| Yes | Always, unless it's from before the stack's own start |
 | No | Never |
-| Unknown, or no version entered | Only if it came out after the tool was added, or up to 30 days before |
+| Unknown, or no version entered | Only if it also came out after the tool was added, or up to 30 days before |
+
+A new stack starts 7 days before it was created. Stacks from before that rule have no start, so they get everything.
 
 A short version such as `18` stands for every 18.x release. If only some of those are affected, the answer is "unknown".
 
@@ -116,6 +131,6 @@ The answer also has `counts`: how many alerts each status, type, severity and to
 
 ## Still to build
 
-Sign-in, email, and saving stacks and comments. Until then, the frontend keeps stacks and comments in the browser, in `stack-store.ts` and `comment-store.ts` under `frontend/src/lib/`. Emails should use the same rules as the app, from `src/match.ts`.
+Sign-in, email, and saving stacks and comments. Until then, the frontend keeps stacks and comments in the browser, in `stack-store.ts` and `comment-store.ts` under `frontend/src/lib/`. Emails should use the same rules as the app, from `src/api/match.ts`.
 
 **Comments must be private.** Only the person who wrote a comment may read or delete it. The frontend filters comments by author, but that only decides what the page shows. The API has to take the author from the signed-in session and check it on every request.

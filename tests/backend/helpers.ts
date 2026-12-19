@@ -1,7 +1,7 @@
 import { mock } from "node:test";
 import { crc32 } from "node:zlib";
-import type { CveRecord } from "../../backend/src/sources/cve-record.ts";
-import { daysAgo } from "../../backend/src/store.ts";
+import type { CveRecord } from "../../backend/src/collector/sources/cve-record.ts";
+import { daysAgo } from "../../backend/src/shared/dates.ts";
 
 /** A CVE record with only the parts a test cares about filled in. */
 export function cveRecord(

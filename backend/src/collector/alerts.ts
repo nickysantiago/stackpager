@@ -1,9 +1,10 @@
-import type { Advisory, AffectedProduct, Link } from "./advisory.ts";
-import { cleanLinks, isKnown } from "./advisory.ts";
-import type { Sql } from "./db.ts";
+import type { Advisory, AffectedProduct, Link } from "../shared/advisory.ts";
+import { cleanLinks, isKnown } from "../shared/advisory.ts";
+import { daysAgo } from "../shared/dates.ts";
+import type { Sql } from "../shared/db.ts";
+import { toolVersions } from "../shared/tools.ts";
 import type { ReleaseLine } from "./sources/endoflife.ts";
-import { toolVersions } from "./tools.ts";
-import { daysAgo, HISTORY_DAYS, toJson } from "./store.ts";
+import { HISTORY_DAYS, toJson } from "./store.ts";
 
 type AlertRow = {
   id: string;

@@ -1,12 +1,8 @@
-import type { Advisory } from "./advisory.ts";
-import type { Sql } from "./db.ts";
+import type { Advisory } from "../shared/advisory.ts";
+import type { Sql } from "../shared/db.ts";
 
 /** How far back the first load goes. Anything collected after that is kept. */
 export const HISTORY_DAYS = 365;
-
-export function daysAgo(days: number, from = new Date()) {
-  return new Date(from.getTime() - days * 86_400_000).toISOString().slice(0, 10);
-}
 
 /**
  * Rows as one JSON text, for jsonb_populate_recordset. PostgreSQL can't store

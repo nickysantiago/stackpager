@@ -1,5 +1,5 @@
-import { isKnown, type AffectedProduct, type VersionRange } from "./advisory.ts";
-import { toolVersions, type NumberedVersions } from "./tools.ts";
+import { isKnown, type AffectedProduct, type VersionRange } from "../shared/advisory.ts";
+import { toolVersions, type NumberedVersions } from "../shared/tools.ts";
 
 /**
  * Whether a version is affected. "unknown" is an answer of its own: hiding an

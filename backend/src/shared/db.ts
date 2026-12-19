@@ -14,7 +14,7 @@ export function connect(url = process.env.DATABASE_URL): Sql {
 
 /** Runs each file in migrations/ once, in order. Safe to call from several processes at once. */
 export async function migrate(sql: Sql) {
-  const folder = new URL("../migrations/", import.meta.url);
+  const folder = new URL("../../migrations/", import.meta.url);
   const files = (await readdir(folder)).filter((file) => file.endsWith(".sql")).sort();
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(727001)`;

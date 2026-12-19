@@ -53,7 +53,7 @@ services:
     build: &backend-build
       context: ../backend
       target: dev
-    command: sh -c "node repo/tests/e2e/seed.ts && exec node repo/backend/src/api.ts"
+    command: sh -c "node repo/tests/e2e/seed.ts && exec node repo/backend/src/api/api.ts"
     environment:
       DATABASE_URL: postgres://test:test@e2e-database:5432/stackpager_test
     volumes:

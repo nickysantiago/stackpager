@@ -13,4 +13,4 @@ ENV NODE_ENV=production
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY . .
 USER node
-# compose.yaml picks what to start: src/api.ts or src/collector.ts.
+# compose.yaml picks what to start: src/api/api.ts or src/collector/collector.ts.
