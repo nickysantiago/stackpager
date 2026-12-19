@@ -163,6 +163,23 @@ test("menus work with the keyboard, and close like menus do", async ({ page }) =
   await expect(severity).toHaveAttribute("aria-expanded", "false");
 });
 
+test("the whole box of a dropdown can be clicked, and is outlined", async ({ page }) => {
+  await open(page, "/alerts");
+  for (const name of ["Reported", "Sort"]) {
+    const select = page.getByLabel(name);
+    const box = select.locator("..");
+    const [inner, outer] = [await select.boundingBox(), await box.boundingBox()];
+    for (const side of ["x", "y", "width", "height"] as const) {
+      expect(Math.abs(inner![side] - outer![side]), `${name}: ${side}`).toBeLessThanOrEqual(1);
+    }
+    // On the far left, which is where the label is.
+    await page.mouse.click(outer!.x + 4, outer!.y + outer!.height / 2);
+    await expect(select).toBeFocused();
+    await expect(box).toHaveCSS("outline-style", "solid");
+    await page.keyboard.press("Escape");
+  }
+});
+
 test("menus fit on a phone", async ({ page }) => {
   for (const width of [360, 640]) {
     await page.setViewportSize({ width, height: 800 });

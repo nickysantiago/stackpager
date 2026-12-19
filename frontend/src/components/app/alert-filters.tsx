@@ -31,27 +31,35 @@ type SelectProps = {
   onChange: (value: string) => void;
 };
 
+/** The real select is invisible and covers the whole box, so all of it can be clicked and is outlined in focus. */
 function Select({ label, labelled, value, options, active, onChange }: SelectProps) {
   return (
-    <label data-active={active} className={`${filterControl} relative inline-flex items-center pl-3`}>
-      <span className={labelled ? "" : "sr-only"}>{label}</span>
+    <span
+      data-active={active}
+      className={`${filterControl} relative inline-flex items-center gap-1.5 pr-2 pl-3 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink`}
+    >
+      {labelled && <span aria-hidden="true">{label}</span>}
+      <span aria-hidden="true" className={active ? "font-medium" : ""}>
+        {options[value]}
+      </span>
+      <ChevronDown className="size-3.5 text-ink-3" aria-hidden="true" />
       <select
+        aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className={`h-full appearance-none rounded-lg bg-transparent pr-7 ${labelled ? "pl-1.5" : ""} ${active ? "font-medium" : ""}`}
+        className="absolute -top-px -left-px h-[calc(100%+2px)] w-[calc(100%+2px)] appearance-none opacity-0"
       >
         {/* Numbers as keys would come first, so the empty one is put back on top. */}
         {Object.entries(options)
           .sort(([a], [b]) => Number(a !== "") - Number(b !== ""))
           .map(([key, text]) => (
-            // Windows draws the list in the select's own colors, and transparent doesn't work there.
+            // Windows draws the list in the select's own colors.
             <option key={key} value={key} className="bg-raised text-ink">
               {text}
             </option>
           ))}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-2 size-3.5 text-ink-3" aria-hidden="true" />
-    </label>
+    </span>
   );
 }
 
