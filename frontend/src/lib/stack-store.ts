@@ -1,54 +1,15 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { createLocalStore } from "./local-store";
 import { sampleStacks, type Stack } from "./stacks";
 
 // Stacks live in localStorage until there is an API. Everything that touches
 // storage is in this file, so swapping it out should not affect the UI.
 
-const STORAGE_KEY = "stackpager.stacks.v1";
-let cache: Stack[] | null = null;
-const listeners = new Set<() => void>();
-
-function load(): Stack[] {
-  if (cache) return cache;
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
-    cache = Array.isArray(saved) ? (saved as Stack[]) : sampleStacks;
-  } catch {
-    cache = sampleStacks;
-  }
-  return cache;
-}
-
-function save(next: Stack[]) {
-  cache = next;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Storage can be full or blocked. The change still applies until reload.
-  }
-  listeners.forEach((notify) => notify());
-}
-
-function subscribe(notify: () => void) {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== STORAGE_KEY && event.key !== null) return;
-    cache = null;
-    notify();
-  };
-  listeners.add(notify);
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(notify);
-    window.removeEventListener("storage", onStorage);
-  };
-}
+const { load, save, useItems } = createLocalStore<Stack>("stackpager.stacks.v1", sampleStacks);
 
 /** Returns null during server rendering and hydration, before storage is readable. */
-export function useStacks(): Stack[] | null {
-  return useSyncExternalStore(subscribe, load, () => null);
-}
+export const useStacks = useItems;
 
 /** The parts of a stack people fill in themselves. */
 export type StackInput = Pick<Stack, "name" | "toolIds" | "rules">;

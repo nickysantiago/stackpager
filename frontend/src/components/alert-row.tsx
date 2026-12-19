@@ -1,4 +1,5 @@
 import { CalendarX2, Package, Siren, type LucideIcon } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatDate, newsLabels, type Alert, type NewsKind } from "@/lib/alerts";
 import { getTool } from "@/lib/catalog";
@@ -33,14 +34,19 @@ type Props = {
 export function AlertRow({ alert, handled = false, footer, action }: Props) {
   const tool = getTool(alert.toolId);
   return (
-    <li className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:gap-4">
+    <li className="relative flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-raised/50 sm:flex-row sm:items-start sm:gap-4">
       <div className={`flex min-w-0 flex-1 gap-4 ${handled ? "opacity-55" : ""}`}>
         <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-raised">
           {tool && <ToolIcon tool={tool} colored />}
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h3 className="text-sm font-medium">{alert.title}</h3>
+            <h3 className="text-sm font-medium">
+              {/* Stretched over the whole row. Other links and buttons in it sit above with z-10. */}
+              <Link href={`/alerts/${alert.id}`} className="after:absolute after:inset-0">
+                {alert.title}
+              </Link>
+            </h3>
             <AlertBadge alert={alert} />
           </div>
           <p className="mt-1 max-w-[70ch] text-sm text-pretty text-ink-2">{alert.summary}</p>
@@ -52,7 +58,7 @@ export function AlertRow({ alert, handled = false, footer, action }: Props) {
                 href={`https://www.cve.org/CVERecord?id=${alert.cve}`}
                 target="_blank"
                 rel="noreferrer"
-                className="font-mono text-ink-2 underline decoration-line-strong underline-offset-4 hover:text-ink hover:decoration-ink-3"
+                className="relative z-10 font-mono text-ink-2 underline decoration-line-strong underline-offset-4 hover:text-ink hover:decoration-ink-3"
               >
                 {alert.cve}
               </a>
@@ -62,7 +68,7 @@ export function AlertRow({ alert, handled = false, footer, action }: Props) {
           {footer}
         </div>
       </div>
-      {action && <div className="pl-13 sm:pl-0">{action}</div>}
+      {action && <div className="relative z-10 pl-13 sm:pl-0">{action}</div>}
     </li>
   );
 }

@@ -108,8 +108,15 @@ function LatestAlerts({ stacks }: { stacks: Stack[] }) {
       </div>
       <ul className="mt-4 space-y-4">
         {latest.map((alert) => (
-          <li key={alert.id}>
-            <p className="mb-1.5 text-sm leading-snug">{alert.title}</p>
+          <li key={alert.id} className="relative">
+            <p className="mb-1.5 text-sm leading-snug">
+              <Link
+                href={`/alerts/${alert.id}`}
+                className="underline-offset-4 after:absolute after:inset-0 hover:underline"
+              >
+                {alert.title}
+              </Link>
+            </p>
             <AlertBadge alert={alert} />
           </li>
         ))}

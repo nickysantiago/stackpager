@@ -2,7 +2,7 @@
 
 Pick the tools in your tech stack, and Stackpager watches them for vulnerabilities and important news.
 
-Only the frontend exists so far. Alerts are sample data, stacks are saved in the browser's localStorage, and no emails are sent.
+Only the frontend exists so far. Alerts are sample data, stacks and comments are saved in the browser's localStorage, and no emails are sent.
 
 | Directory | What it holds |
 | --- | --- |
@@ -50,8 +50,15 @@ Paths are relative to `frontend/src/`.
 | `lib/catalog.ts` | Categories and tools in the picker. Add a tool here. |
 | `lib/tech-icons.ts` | Logo paths from Simple Icons, with a color for each theme |
 | `lib/alerts.ts` | Sample alerts. Replace with API data. |
+| `lib/alert-details.ts` | CVE records, exploit probability and links for each alert. Replace with API data. |
 | `lib/stacks.ts` | Sample stacks, default alert settings and alert matching |
 | `lib/stack-store.ts` | Saves stacks in the browser. Replace with API calls. |
+| `lib/comment-store.ts` | Saves comments in the browser. Replace with API calls. |
+| `components/alert/` | The page for a single alert, including comments |
 | `components/builder/` | The form for creating and editing a stack |
 | `components/theme-toggle.tsx` | The dark and light mode switch |
 | `app/globals.css` | Colors for both themes, fonts and animations |
+
+## Future improvements
+
+- **Teams and organizations.** Comments on an alert are private to the person who wrote them. Once people can belong to a team or organization, members could share the comment section and discuss an alert together. Comments written before that should stay private unless their author shares them.

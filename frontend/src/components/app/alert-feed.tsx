@@ -91,7 +91,11 @@ export function AlertFeed() {
                   <p className="mt-2 flex flex-wrap gap-x-3 text-[13px] text-ink-3">
                     In
                     {affected.map((stack) => (
-                      <Link key={stack.id} href={`/stacks/${stack.id}`} className="text-ink-2 hover:text-ink">
+                      <Link
+                        key={stack.id}
+                        href={`/stacks/${stack.id}`}
+                        className="relative z-10 text-ink-2 hover:text-ink"
+                      >
                         {stack.name}
                       </Link>
                     ))}

@@ -287,6 +287,10 @@ const unsorted: Alert[] = [
 /** Newest first. */
 export const sampleAlerts = [...unsorted].sort((a, b) => b.published.localeCompare(a.published));
 
+export function getAlert(id: string): Alert | undefined {
+  return sampleAlerts.find((alert) => alert.id === id);
+}
+
 const dateFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",

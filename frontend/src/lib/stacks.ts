@@ -27,7 +27,7 @@ export type Stack = {
 export type StackStatus = Severity | "clear" | "paused";
 
 /** Stand-in for the signed-in user until there is real auth. */
-export const account = { name: "Demo account", email: "you@example.com" };
+export const account = { id: "demo", name: "Demo account", email: "you@example.com" };
 
 export const defaultRules: AlertRules = {
   emails: [account.email],
@@ -71,13 +71,15 @@ export const sampleStacks: Stack[] = [
   },
 ];
 
+/** Whether these settings let the alert through, for a stack that uses the tool. */
+export function passesRules(alert: Alert, rules: AlertRules) {
+  return alert.kind === "vulnerability"
+    ? meetsSeverity(alert.severity, rules.minSeverity)
+    : rules.news.includes(alert.kind);
+}
+
 export function matchAlerts(toolIds: string[], rules: AlertRules): Alert[] {
-  return sampleAlerts.filter((alert) => {
-    if (!toolIds.includes(alert.toolId)) return false;
-    return alert.kind === "vulnerability"
-      ? meetsSeverity(alert.severity, rules.minSeverity)
-      : rules.news.includes(alert.kind);
-  });
+  return sampleAlerts.filter((alert) => toolIds.includes(alert.toolId) && passesRules(alert, rules));
 }
 
 export function stackAlerts(stack: Stack) {
