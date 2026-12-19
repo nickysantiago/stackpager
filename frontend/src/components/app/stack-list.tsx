@@ -2,28 +2,29 @@
 
 import { ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
+import type { Alert } from "@/lib/alerts";
 import { resolveTools } from "@/lib/catalog";
-import { severityLabels } from "@/lib/alerts";
+import { useSummary, type Summary } from "@/lib/matches";
 import { useStacks } from "@/lib/stack-store";
-import { matchAlerts, stackAlerts, stackStatus, type Stack, type StackStatus } from "@/lib/stacks";
+import { stackStatus, type Stack, type StackStatus, type StackSummary } from "@/lib/stacks";
 import { ActivityStrip } from "../activity-strip";
 import { AlertBadge } from "../alert-row";
 import { buttonClass } from "../button";
-import { StatusDot, statusStyles } from "../status";
+import { StatusDot, statusLabels, statusStyles } from "../status";
 import { ToolIconRow } from "../tool-icon";
+import { LoadError } from "./load-error";
 import { LoadingPanel, PageHeader, Panel } from "./panel";
 
 const WEEKS = 26;
 
-function statusText(stack: Stack, status: StackStatus) {
-  if (status === "paused") return "Paused";
-  if (status === "clear") return "All clear";
-  const open = stackAlerts(stack).open.filter((a) => a.kind === "vulnerability").length;
-  return `${severityLabels[status]}, ${open} open`;
+function statusText(status: StackStatus | null, summary: StackSummary | undefined) {
+  if (!status || !summary) return status === "paused" ? "Paused" : "Status unknown";
+  if (status === "paused" || status === "clear") return statusLabels[status];
+  return `${statusLabels[status]}, ${summary.openVulnerabilities.toLocaleString("en-US")} open`;
 }
 
-function StackRow({ stack }: { stack: Stack }) {
-  const status = stackStatus(stack);
+function StackRow({ stack, summary }: { stack: Stack; summary: StackSummary | undefined }) {
+  const status = stackStatus(stack, summary);
   const tools = resolveTools(stack.toolIds);
   return (
     <li className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-5 py-4 transition-colors hover:bg-raised/50 md:grid-cols-[auto_minmax(0,1fr)_11rem_auto]">
@@ -35,24 +36,26 @@ function StackRow({ stack }: { stack: Stack }) {
           </Link>
         </h2>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-          <span className={`text-[13px] ${statusStyles[status].text}`}>{statusText(stack, status)}</span>
+          <span className={`text-[13px] ${status ? statusStyles[status].text : "text-ink-3"}`}>
+            {statusText(status, summary)}
+          </span>
           <ToolIconRow tools={tools} />
         </div>
       </div>
       <div className={`relative z-10 hidden md:block ${stack.paused ? "opacity-40" : ""}`}>
-        <ActivityStrip alerts={matchAlerts(stack.toolIds, stack.rules)} weeks={WEEKS} />
+        {summary && <ActivityStrip weeks={summary.weeks.slice(-WEEKS)} />}
       </div>
       <ChevronRight className="size-4 text-ink-3" aria-hidden="true" />
     </li>
   );
 }
 
-function StatusSummary({ stacks }: { stacks: Stack[] }) {
-  const statuses = stacks.map(stackStatus);
+function StatusSummary({ stacks, summary }: { stacks: Stack[]; summary: Summary }) {
+  const statuses = stacks.map((stack) => stackStatus(stack, summary.stacks[stack.id]));
   const paused = statuses.filter((s) => s === "paused").length;
   const clear = statuses.filter((s) => s === "clear").length;
   const attention = stacks.length - paused - clear;
-  const worst = (["critical", "high", "medium", "low"] as const).find((s) => statuses.includes(s));
+  const worst = (["critical", "high", "medium", "low", "unrated"] as const).find((s) => statuses.includes(s));
   const overall: StackStatus = worst ?? (clear > 0 ? "clear" : "paused");
   const Icon = statusStyles[overall].icon;
   const watched = new Set(stacks.filter((s) => !s.paused).flatMap((s) => s.toolIds)).size;
@@ -61,7 +64,9 @@ function StatusSummary({ stacks }: { stacks: Stack[] }) {
     <Panel className="p-5">
       <h2 className="text-sm font-medium">Current status</h2>
       <div className="mt-4 flex items-center gap-3">
-        <span className={`grid size-11 place-items-center rounded-full ${statusStyles[overall].tint} ${statusStyles[overall].text}`}>
+        <span
+          className={`grid size-11 place-items-center rounded-full ${statusStyles[overall].tint} ${statusStyles[overall].text}`}
+        >
           <Icon className="size-5" aria-hidden="true" />
         </span>
         <p className="text-[15px] leading-snug font-medium">
@@ -89,15 +94,8 @@ function StatusSummary({ stacks }: { stacks: Stack[] }) {
   );
 }
 
-function LatestAlerts({ stacks }: { stacks: Stack[] }) {
-  const seen = new Set<string>();
-  const latest = stacks
-    .filter((stack) => !stack.paused)
-    .flatMap((stack) => stackAlerts(stack).open)
-    .filter((alert) => !seen.has(alert.id) && seen.add(alert.id))
-    .sort((a, b) => b.published.localeCompare(a.published))
-    .slice(0, 4);
-  if (latest.length === 0) return null;
+function LatestAlerts({ alerts }: { alerts: Alert[] }) {
+  if (alerts.length === 0) return null;
   return (
     <Panel className="p-5">
       <div className="flex items-center justify-between">
@@ -107,12 +105,13 @@ function LatestAlerts({ stacks }: { stacks: Stack[] }) {
         </Link>
       </div>
       <ul className="mt-4 space-y-4">
-        {latest.map((alert) => (
+        {alerts.map((alert) => (
           <li key={alert.id} className="relative">
             <p className="mb-1.5 text-sm leading-snug">
               <Link
                 href={`/alerts/${alert.id}`}
-                className="underline-offset-4 after:absolute after:inset-0 hover:underline"
+                prefetch={false}
+                className="line-clamp-3 break-words underline-offset-4 after:absolute after:inset-0 hover:underline"
               >
                 {alert.title}
               </Link>
@@ -127,6 +126,7 @@ function LatestAlerts({ stacks }: { stacks: Stack[] }) {
 
 export function StackList() {
   const stacks = useStacks();
+  const { data, failed, retry } = useSummary(stacks);
   const createButton = (
     <Link href="/stacks/new" className={buttonClass()}>
       <Plus className="size-4" aria-hidden="true" />
@@ -134,7 +134,7 @@ export function StackList() {
     </Link>
   );
 
-  if (!stacks) {
+  if (!stacks || (stacks.length > 0 && !data && !failed)) {
     return (
       <div className="space-y-6">
         <PageHeader title="Stacks">{createButton}</PageHeader>
@@ -171,13 +171,21 @@ export function StackList() {
           </div>
           <ul className="divide-y divide-line">
             {stacks.map((stack) => (
-              <StackRow key={stack.id} stack={stack} />
+              <StackRow key={stack.id} stack={stack} summary={data?.stacks[stack.id]} />
             ))}
           </ul>
         </Panel>
         <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-1">
-          <StatusSummary stacks={stacks} />
-          <LatestAlerts stacks={stacks} />
+          {data ? (
+            <>
+              <StatusSummary stacks={stacks} summary={data} />
+              <LatestAlerts alerts={data.latest} />
+            </>
+          ) : (
+            <Panel>
+              <LoadError onRetry={retry} />
+            </Panel>
+          )}
         </div>
       </div>
     </div>

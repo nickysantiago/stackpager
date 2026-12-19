@@ -1,11 +1,63 @@
+# The API and the collector are the same code, started differently.
+x-backend: &backend
+  build:
+    context: ./backend
+    target: prod
+  environment: &backend-environment
+    DATABASE_URL: postgres://stackpager:${STACKPAGER_DB_PASSWORD:-stackpager}@database:5432/stackpager
+  depends_on:
+    database:
+      condition: service_healthy
+  restart: on-failure
+
 services:
-  web:
+  frontend:
     build:
       context: ./frontend
       target: dev
     ports:
       # Reachable from other machines on the network. Set STACKPAGER_BIND=127.0.0.1 to keep it local.
       - "${STACKPAGER_BIND:-0.0.0.0}:${STACKPAGER_PORT:-3000}:3000"
+    environment:
+      # Browsers only talk to the frontend, which passes their questions on to the API.
+      API_URL: http://api:4000
     volumes:
       # Source only. Dependencies stay inside the image, so nothing is installed on the host.
       - ./frontend/src:/app/src:ro
+    depends_on:
+      - api
+
+  # Serves what the collector found.
+  api:
+    <<: *backend
+    command: ["node", "src/api.ts"]
+    ports:
+      # Only for trying it out from this machine. The frontend doesn't go through this port.
+      - "127.0.0.1:${STACKPAGER_API_PORT:-4000}:4000"
+
+  # Checks every source on a schedule and saves what's new.
+  collector:
+    <<: *backend
+    command: ["node", "src/collector.ts"]
+    environment:
+      <<: *backend-environment
+      # Optional. Raises GitHub's limit from 60 to 5,000 requests an hour.
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+
+  # Not published, so only the API and the collector can reach it.
+  database:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: stackpager
+      POSTGRES_DB: stackpager
+      POSTGRES_PASSWORD: ${STACKPAGER_DB_PASSWORD:-stackpager}
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stackpager"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  database:

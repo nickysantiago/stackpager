@@ -1,3 +1,4 @@
+import { MONGODB } from "./data";
 import { expect, open, reload, test, tile } from "./fixtures";
 
 test("creates a stack that is still there after a reload", async ({ page }) => {
@@ -30,18 +31,22 @@ test("creates a stack that is still there after a reload", async ({ page }) => {
   await emails.press("Enter");
   // Left in the box without pressing Enter, it should still be saved.
   await emails.fill("sec@example.com");
-  await page.getByRole("radio", { name: /Critical only/ }).check();
+  // The last email these settings would have sent.
+  await expect(preview.getByText(`High: ${MONGODB.title}`)).toBeVisible();
   await page.getByRole("radio", { name: /Once a day/ }).check();
-  await expect(page.getByText(/new alerts today/)).toBeVisible();
+  await expect(preview.getByText("1 new alert today")).toBeVisible();
+  await page.getByRole("radio", { name: /Critical only/ }).check();
+  await expect(preview.getByText("there's nothing to preview")).toBeVisible();
 
   await page.getByRole("button", { name: "Create stack" }).click();
   await expect(page).toHaveURL("/stacks/checkout-b-api-b?created=1");
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.locator("main").getByRole("status")).toContainText(
     /4 tools.*you@example\.com, ops@example\.com, and sec@example\.com/s,
   );
   await expect(page.getByText("Critical only")).toBeVisible();
-  // A high alert, so a stack set to critical only leaves it out.
-  await expect(page.getByText("Memory disclosure")).toHaveCount(0);
+  // The MongoDB alert is high, so a stack set to critical only leaves it out.
+  await expect(page.getByText("Nothing needs your attention")).toBeVisible();
+  await expect(page.getByText(MONGODB.title)).toHaveCount(0);
 
   await reload(page);
   await expect(page.getByRole("heading", { level: 1, name: /Checkout/ })).toBeVisible();

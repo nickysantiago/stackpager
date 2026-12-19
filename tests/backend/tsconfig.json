@@ -1,0 +1,10 @@
+{
+  "extends": "../../backend/tsconfig.json",
+  "compilerOptions": {
+    // The frontend's catalog leaves out file extensions in its imports.
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "noUncheckedIndexedAccess": false
+  },
+  "include": ["."]
+}

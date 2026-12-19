@@ -1,14 +1,14 @@
 import { ArrowRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { AlertRow } from "@/components/alert-row";
-import { EmailPreview } from "@/components/builder/email-preview";
+import { EmailCard } from "@/components/builder/email-preview";
 import { buttonClass } from "@/components/button";
 import { Pager } from "@/components/landing/pager";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ToolIcon } from "@/components/tool-icon";
-import { sampleAlerts } from "@/lib/alerts";
 import { categories } from "@/lib/catalog";
+import { exampleAlerts } from "@/lib/examples";
 import { defaultRules } from "@/lib/stacks";
 
 // Placeholder destinations until these pages exist.
@@ -18,11 +18,11 @@ const footerLinks = ["Docs", "Pricing", "Changelog", "Status", "Privacy", "Terms
 const steps = [
   {
     title: "Name it and pick your tools",
-    body: "Choose from frameworks, databases, auth providers, CI, operating systems and infrastructure.",
+    body: "Choose from frameworks, databases, auth providers, CI, operating systems and infrastructure. Add versions if you know them.",
   },
   {
     title: "Decide what reaches you",
-    body: "Set the lowest severity you care about, add end-of-life dates or incidents, and say who gets the email.",
+    body: "Set the lowest severity you care about, add end-of-life dates or new releases, and say who gets the email.",
   },
   {
     title: "Act on one clear email",
@@ -30,9 +30,12 @@ const steps = [
   },
 ];
 
-const feed = ["cve-2025-55182", "shai-hulud", "postgresql-13-eol", "django-6-0"].flatMap(
-  (id) => sampleAlerts.find((alert) => alert.id === id) ?? [],
-);
+const feed = [
+  exampleAlerts.openssh,
+  exampleAlerts.nextjs,
+  exampleAlerts.postgresqlEnd,
+  exampleAlerts.postgresqlRelease,
+];
 
 const shell = "mx-auto w-full max-w-6xl px-5 sm:px-8";
 const heading = "text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl";
@@ -102,13 +105,13 @@ export default function LandingPage() {
             <div>
               <h2 className={heading}>Only the news that affects you</h2>
               <p className="mt-4 leading-relaxed text-ink-2">
-                Security advisories, support dates, compromised packages and major releases, filtered down to the tools
-                in your stack.
+                Security advisories, support dates and new releases, filtered down to the tools and versions in your
+                stack.
               </p>
             </div>
             <ul className="divide-y divide-line self-start rounded-xl border border-line bg-surface">
               {feed.map((alert) => (
-                <AlertRow key={alert.id} alert={alert} />
+                <AlertRow key={alert.id} alert={alert} linked={false} />
               ))}
             </ul>
           </div>
@@ -133,7 +136,7 @@ export default function LandingPage() {
               </ol>
             </div>
             <div className="w-full max-w-md lg:justify-self-end">
-              <EmailPreview stackName="Storefront" toolIds={["redis"]} rules={defaultRules} />
+              <EmailCard stackName="Storefront" rules={defaultRules} alert={exampleAlerts.rails} count={1} />
             </div>
           </div>
         </section>

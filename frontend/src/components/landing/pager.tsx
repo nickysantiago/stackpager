@@ -2,17 +2,21 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
-import { newsLabels, sampleAlerts, severityLabels, type Alert } from "@/lib/alerts";
+import { newsLabels, severityLabels, type Alert } from "@/lib/alerts";
 import { getTool } from "@/lib/catalog";
+import { exampleAlerts } from "@/lib/examples";
 
 const MESSAGE_MS = 4500;
 
-const messages = ["cve-2025-55182", "cve-2025-49844", "postgresql-13-eol", "cve-2025-1974"]
-  .map((id) => sampleAlerts.find((alert) => alert.id === id))
-  .filter((alert): alert is Alert => alert !== undefined);
+const messages: Alert[] = [
+  exampleAlerts.rails,
+  exampleAlerts.openssh,
+  exampleAlerts.postgresqlEnd,
+  exampleAlerts.nextjs,
+];
 
 /**
- * A working pager: the keys page through sample alerts, and it advances by itself until used.
+ * A working pager: the keys page through example alerts, and it advances by itself until used.
  * It is a dark object in both themes, so its colors are fixed instead of themed.
  */
 export function Pager() {
@@ -20,7 +24,7 @@ export function Pager() {
   const [hovered, setHovered] = useState(false);
   const [used, setUsed] = useState(false);
   const alert = messages[index];
-  const isCritical = alert.kind === "vulnerability" && alert.severity === "critical";
+  const isCritical = alert.severity === "critical";
 
   useEffect(() => {
     if (hovered || used || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -39,7 +43,7 @@ export function Pager() {
   return (
     <div
       role="group"
-      aria-label="Pager showing sample alerts"
+      aria-label="Pager showing example alerts"
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       className="w-full max-w-[27rem] rotate-[-4deg] rounded-[2.25rem] bg-linear-to-b from-[#2c323e] to-[#171b23] p-4 shadow-[inset_0_1px_0_#566074,inset_0_-2px_0_#0b0d12,0_40px_80px_-20px_#000] light:shadow-[inset_0_1px_0_#566074,inset_0_-2px_0_#0b0d12,0_40px_60px_-24px_rgb(18_21_28/0.55)] sm:p-5"
@@ -50,13 +54,13 @@ export function Pager() {
             <span>
               MSG {index + 1}/{messages.length}
             </span>
-            <span>{getTool(alert.toolId)?.name.toUpperCase()}</span>
+            <span>{getTool(alert.toolIds[0])?.name.toUpperCase()}</span>
           </div>
           <div key={alert.id} className="mt-3 animate-lcd-in">
             <p className="inline-block bg-lcd-ink px-2 text-xl leading-7 text-lcd uppercase">
-              {alert.kind === "vulnerability"
-                ? `${severityLabels[alert.severity]} ${alert.cvss.toFixed(1)}`
-                : newsLabels[alert.kind]}
+              {alert.kind !== "vulnerability"
+                ? newsLabels[alert.kind]
+                : alert.severity && `${severityLabels[alert.severity]} ${alert.cvss?.toFixed(1)}`}
             </p>
             <p className="mt-2 text-2xl leading-6 sm:text-[1.65rem] sm:leading-[1.65rem]">{alert.title}</p>
             <p className="mt-2 text-xl leading-5 opacity-80">&gt; {alert.action}</p>

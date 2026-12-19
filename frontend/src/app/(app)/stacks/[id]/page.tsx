@@ -7,5 +7,6 @@ export default async function StackPage({ params, searchParams }: PageProps<"/st
   const { id } = await params;
   const { created, saved } = await searchParams;
   const notice = created === "1" ? "created" : saved === "1" ? "saved" : undefined;
-  return <StackDetail id={id} notice={notice} />;
+  // The key starts over for each stack, so one never briefly shows another's alerts.
+  return <StackDetail key={id} id={id} notice={notice} />;
 }

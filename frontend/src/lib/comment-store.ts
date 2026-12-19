@@ -18,14 +18,12 @@ export type Comment = {
 
 export const COMMENT_MAX_LENGTH = 2000;
 
-const { load, save, useItems } = createLocalStore<Comment>("stackpager.comments.v1", []);
+const { load, save, useItems } = createLocalStore<Comment>("stackpager.comments.v1", [], (comment) => comment);
 
 /** The signed-in user's comments on an alert, oldest first. Null until storage is readable. */
 export function useMyComments(alertId: string): Comment[] | null {
   const comments = useItems();
-  return (
-    comments?.filter((comment) => comment.alertId === alertId && comment.authorId === account.id) ?? null
-  );
+  return comments?.filter((comment) => comment.alertId === alertId && comment.authorId === account.id) ?? null;
 }
 
 export function addComment(alertId: string, text: string) {

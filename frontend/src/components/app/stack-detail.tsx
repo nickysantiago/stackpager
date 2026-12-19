@@ -5,22 +5,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { newsLabels, severityLabels } from "@/lib/alerts";
-import { categories } from "@/lib/catalog";
+import { categories, resolveTools } from "@/lib/catalog";
+import { useAlerts, useSummary } from "@/lib/matches";
 import { deleteStack, setHandled, setPaused, useStacks } from "@/lib/stack-store";
-import { stackAlerts, stackStatus, type Stack } from "@/lib/stacks";
+import { stackStatus, type Stack } from "@/lib/stacks";
+import { listNames } from "@/lib/text";
 import { ActivityStrip } from "../activity-strip";
 import { AlertRow } from "../alert-row";
 import { buttonClass } from "../button";
-import { StatusDot, statusStyles } from "../status";
+import { StatusDot, statusLabels, statusStyles } from "../status";
 import { ToolIcon } from "../tool-icon";
+import { LoadError } from "./load-error";
 import { LoadingPanel, PageHeader, Panel } from "./panel";
+import { PAGE, ShowMore } from "./show-more";
 import { StackNotFound } from "./stack-not-found";
-
-const WEEKS = 52;
-
-function listNames(names: string[]) {
-  return new Intl.ListFormat("en", { type: "conjunction" }).format(names);
-}
 
 function DeleteButton({ stack }: { stack: Stack }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -90,16 +88,21 @@ export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
   const stacks = useStacks();
   const router = useRouter();
   const [showHandled, setShowHandled] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
+  const stack = stacks?.find((entry) => entry.id === id);
+  const view = showHandled ? "all" : "open";
+  const summary = useSummary(stacks).data?.stacks[id];
+  const { data, failed, retry } = useAlerts(stack ? [stack] : null, view, limit);
 
   if (!stacks) return <LoadingPanel />;
-
-  const stack = stacks.find((entry) => entry.id === id);
   if (!stack) return <StackNotFound />;
 
-  const status = stackStatus(stack);
-  const { all, open } = stackAlerts(stack);
-  const handledCount = all.length - open.length;
-  const visible = showHandled ? all : open;
+  const status = stackStatus(stack, summary);
+  const handledCount = data ? data.counts.all - data.counts.open : 0;
+  // What was just handled goes right away, without waiting for the new list.
+  const visible = data?.alerts.filter((alert) => showHandled || !stack.handled.includes(alert.id)) ?? [];
+  const withoutVersion = resolveTools(stack.toolIds).filter((tool) => tool.version && !stack.versions[tool.id]);
+  const partlyWatched = resolveTools(stack.toolIds).filter(({ coverage }) => coverage === "partial");
   const { rules } = stack;
   const editHref = `/stacks/${stack.id}/edit`;
 
@@ -118,9 +121,11 @@ export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
           <span className="flex items-center gap-3.5">
             <StatusDot status={status} className="size-3" />
             <span className="break-words">{stack.name}</span>
-            <span className={`text-sm font-normal tracking-normal ${statusStyles[status].text}`}>
-              {status === "paused" ? "Paused" : status === "clear" ? "All clear" : severityLabels[status]}
-            </span>
+            {status && (
+              <span className={`text-sm font-normal tracking-normal ${statusStyles[status].text}`}>
+                {statusLabels[status]}
+              </span>
+            )}
           </span>
         }
       >
@@ -133,7 +138,11 @@ export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
           className={buttonClass("secondary", "sm")}
           onClick={() => setPaused(stack.id, !stack.paused)}
         >
-          {stack.paused ? <Play className="size-4" aria-hidden="true" /> : <Pause className="size-4" aria-hidden="true" />}
+          {stack.paused ? (
+            <Play className="size-4" aria-hidden="true" />
+          ) : (
+            <Pause className="size-4" aria-hidden="true" />
+          )}
           {stack.paused ? "Resume" : "Pause"}
         </button>
         <DeleteButton stack={stack} />
@@ -143,10 +152,12 @@ export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
         <div className="space-y-6">
           <Panel className="p-5">
             <h2 className="text-sm font-medium">Vulnerabilities by week</h2>
-            <p className="mt-1 mb-5 text-[13px] text-ink-3">Taller bars are more severe. Short gray bars are quiet weeks.</p>
-            <ActivityStrip alerts={all} weeks={WEEKS} className="h-14" />
+            <p className="mt-1 mb-5 text-[13px] text-ink-3">
+              Taller bars are more severe. Short gray bars are quiet weeks.
+            </p>
+            {summary ? <ActivityStrip weeks={summary.weeks} className="h-14" /> : <div className="h-14" />}
             <div className="mt-2 flex justify-between text-xs text-ink-3">
-              <span>{WEEKS} weeks ago</span>
+              <span>A year ago</span>
               <span>This week</span>
             </div>
           </Panel>
@@ -155,19 +166,43 @@ export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
             <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3.5">
               <h2 className="text-sm font-medium">
                 {showHandled ? "All alerts" : "Open alerts"}{" "}
-                <span className="text-ink-3 tabular-nums">{visible.length}</span>
+                {data && <span className="text-ink-3 tabular-nums">{data.counts[view].toLocaleString("en-US")}</span>}
               </h2>
               {handledCount > 0 && (
                 <button
                   type="button"
                   className="text-[13px] text-ink-2 hover:text-ink"
-                  onClick={() => setShowHandled(!showHandled)}
+                  onClick={() => {
+                    setShowHandled(!showHandled);
+                    setLimit(PAGE);
+                  }}
                 >
                   {showHandled ? "Hide handled" : `Show ${handledCount} handled`}
                 </button>
               )}
             </div>
-            {visible.length === 0 ? (
+            {withoutVersion.length > 0 && (
+              <p className="border-b border-line px-5 py-3 text-[13px] text-ink-2">
+                {withoutVersion.length > 3
+                  ? `${withoutVersion.length} tools have no version`
+                  : `${listNames(withoutVersion.map(({ name }) => name))} ${withoutVersion.length === 1 ? "has" : "have"} no version`}
+                , so only recent alerts are shown for {withoutVersion.length === 1 ? "it" : "them"}, whether or not
+                you&apos;re affected.{" "}
+                <Link
+                  href={editHref}
+                  className="text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink-3"
+                >
+                  Add {withoutVersion.length === 1 ? "a version" : "versions"}
+                </Link>
+              </p>
+            )}
+            {!data ? (
+              failed ? (
+                <LoadError onRetry={retry} />
+              ) : (
+                <div className="h-52 animate-pulse" />
+              )
+            ) : visible.length === 0 ? (
               <p className="px-5 py-14 text-center text-sm text-ink-2">
                 Nothing needs your attention. New alerts will show up here and in your inbox.
               </p>
@@ -195,6 +230,13 @@ export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
                 })}
               </ul>
             )}
+            {data && (
+              <ShowMore
+                shown={data.alerts.length}
+                total={data.counts[view]}
+                onMore={() => setLimit(data.alerts.length + PAGE)}
+              />
+            )}
           </Panel>
         </div>
 
@@ -217,14 +259,22 @@ export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
                     <dt className="text-[13px] text-ink-3">{category.name}</dt>
                     {tools.map((tool) => (
                       <dd key={tool.id} className="mt-2 flex items-center gap-2.5 text-sm">
-                        <ToolIcon tool={tool} colored className="size-4" />
+                        <ToolIcon tool={tool} colored className="size-4 shrink-0" />
                         {tool.name}
+                        <span className="ml-auto min-w-0 text-right text-[13px] break-words text-ink-3">
+                          {tool.coverage === "none" ? "Not watched yet" : stack.versions[tool.id]}
+                        </span>
                       </dd>
                     ))}
                   </div>
                 );
               })}
             </dl>
+            {partlyWatched.length > 0 && (
+              <p className="mt-4 border-t border-line pt-4 text-[13px] text-ink-3">
+                Only some vulnerabilities are collected for {listNames(partlyWatched.map(({ name }) => name))} so far.
+              </p>
+            )}
           </Panel>
 
           <Panel className="p-5 text-sm">

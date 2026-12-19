@@ -6,14 +6,16 @@ import { ToolIcon } from "../tool-icon";
 
 type Props = {
   tools: Tool[];
-  showError: boolean;
+  versions: Record<string, string>;
+  /** What has to be fixed before going on. */
+  error: string;
   onRemove: (id: string) => void;
   onClear: () => void;
   /** Buttons under the list. */
   children: ReactNode;
 };
 
-export function SelectionSummary({ tools, showError, onRemove, onClear, children }: Props) {
+export function SelectionSummary({ tools, versions, error, onRemove, onClear, children }: Props) {
   return (
     <Panel className="flex max-h-[calc(100dvh-3rem)] flex-col">
       <div className="flex items-center justify-between px-5 pt-5">
@@ -42,7 +44,9 @@ export function SelectionSummary({ tools, showError, onRemove, onClear, children
                     {picked.map((tool) => (
                       <li key={tool.id} className="flex items-center gap-2.5 py-1 text-sm">
                         <ToolIcon tool={tool} colored className="size-4 shrink-0" />
-                        <span className="min-w-0 flex-1 truncate">{tool.name}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {tool.name} <span className="text-ink-3">{tool.version && versions[tool.id]}</span>
+                        </span>
                         <button
                           type="button"
                           aria-label={`Remove ${tool.name}`}
@@ -63,9 +67,9 @@ export function SelectionSummary({ tools, showError, onRemove, onClear, children
 
       <div className="border-t border-line p-5">
         <div className="grid gap-2">{children}</div>
-        {showError && (
+        {error && (
           <p role="alert" className="mt-3 text-center text-[13px] text-critical">
-            Pick at least one tool.
+            {error}
           </p>
         )}
       </div>

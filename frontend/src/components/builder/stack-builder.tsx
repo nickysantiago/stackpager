@@ -7,6 +7,7 @@ import { useState } from "react";
 import { resolveTools } from "@/lib/catalog";
 import { createStack, updateStack } from "@/lib/stack-store";
 import { defaultRules, type AlertRules, type Stack } from "@/lib/stacks";
+import { versionFieldId, versionProblem } from "@/lib/versions";
 import { PageHeader } from "../app/panel";
 import { buttonClass } from "../button";
 import { AlertSettings } from "./alert-settings";
@@ -35,11 +36,15 @@ export function StackBuilder({ stack, initialToolIds = [] }: Props) {
   const [toolIds, setToolIds] = useState<string[]>(stack?.toolIds ?? initialToolIds);
   const [nameInput, setNameInput] = useState(stack?.name ?? "");
   const [rules, setRules] = useState<AlertRules>(stack?.rules ?? defaultRules);
-  const [needsTool, setNeedsTool] = useState(false);
+  const [versions, setVersions] = useState<Record<string, string>>(stack?.versions ?? {});
+  const [error, setError] = useState("");
   const [needsEmail, setNeedsEmail] = useState(false);
 
   const tools = resolveTools(toolIds);
-  const suggestedName = tools.slice(0, 3).map((tool) => tool.name).join(" + ");
+  const suggestedName = tools
+    .slice(0, 3)
+    .map((tool) => tool.name)
+    .join(" + ");
   const name = nameInput.trim() || suggestedName;
 
   // The step lives in the URL so the browser's back button returns to the picker.
@@ -47,16 +52,28 @@ export function StackBuilder({ stack, initialToolIds = [] }: Props) {
 
   function goTo(next: StepId) {
     if (next === step) return;
-    if (next === "alerts" && tools.length === 0) {
-      setNeedsTool(true);
-      return;
-    }
+    if (next === "alerts" && !checkTools()) return;
     window.history.pushState(null, "", next === "alerts" ? "?step=alerts" : pathname);
     window.scrollTo(0, 0);
   }
 
+  /** Says what's wrong with the first step, if anything. */
+  function checkTools() {
+    const unreadable = tools.find((tool) => versionProblem(tool, versions[tool.id] ?? ""));
+    setError(
+      tools.length === 0 ? "Pick at least one tool." : unreadable ? `Check the version of ${unreadable.name}.` : "",
+    );
+    if (unreadable) document.getElementById(versionFieldId(unreadable.id))?.focus();
+    return tools.length > 0 && !unreadable;
+  }
+
+  function changeVersion(id: string, version: string) {
+    setError("");
+    setVersions((current) => ({ ...current, [id]: version }));
+  }
+
   function toggleTool(id: string) {
-    setNeedsTool(false);
+    setError("");
     setToolIds((ids) => (ids.includes(id) ? ids.filter((entry) => entry !== id) : [...ids, id]));
   }
 
@@ -66,7 +83,15 @@ export function StackBuilder({ stack, initialToolIds = [] }: Props) {
   }
 
   function submit(finalRules: AlertRules) {
-    const input = { name, toolIds: tools.map((tool) => tool.id), rules: finalRules };
+    const entered = tools.flatMap(({ id, version }) =>
+      version && versions[id]?.trim() ? [[id, versions[id].trim()]] : [],
+    );
+    const input = {
+      name,
+      toolIds: tools.map((tool) => tool.id),
+      versions: Object.fromEntries(entered),
+      rules: finalRules,
+    };
     if (stack) {
       updateStack(stack.id, input);
       // Replace, so going back from the saved stack doesn't reopen the form.
@@ -78,9 +103,8 @@ export function StackBuilder({ stack, initialToolIds = [] }: Props) {
 
   /** Saving from the tools step skips the alert form, so check what that form would. */
   function saveFromTools() {
-    if (tools.length === 0) {
-      setNeedsTool(true);
-    } else if (rules.emails.length === 0) {
+    if (!checkTools()) return;
+    if (rules.emails.length === 0) {
       setNeedsEmail(true);
       goTo("alerts");
     } else {
@@ -115,12 +139,18 @@ export function StackBuilder({ stack, initialToolIds = [] }: Props) {
           <>
             <div className="min-w-0 space-y-8">
               <StackNameField value={nameInput} suggestion={suggestedName} onChange={setNameInput} />
-              <ToolPicker selected={toolIds} onToggle={toggleTool} />
+              <ToolPicker
+                selected={toolIds}
+                versions={versions}
+                onToggle={toggleTool}
+                onVersionChange={changeVersion}
+              />
             </div>
             <div className="hidden xl:sticky xl:top-6 xl:block">
               <SelectionSummary
                 tools={tools}
-                showError={needsTool}
+                versions={versions}
+                error={error}
                 onRemove={toggleTool}
                 onClear={() => setToolIds([])}
               >
@@ -129,10 +159,8 @@ export function StackBuilder({ stack, initialToolIds = [] }: Props) {
               </SelectionSummary>
             </div>
             <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-4 border-t border-line bg-surface px-4 py-3 sm:px-8 lg:left-60 xl:hidden">
-              <p className={`text-sm ${needsTool ? "text-critical" : "text-ink-2"}`} role="status">
-                {needsTool
-                  ? "Pick at least one tool."
-                  : `${tools.length} ${tools.length === 1 ? "tool" : "tools"} picked`}
+              <p className={`text-sm ${error ? "text-critical" : "text-ink-2"}`} role="status">
+                {error || `${tools.length} ${tools.length === 1 ? "tool" : "tools"} picked`}
               </p>
               <div className="flex gap-1">
                 {cancelLink}
@@ -157,7 +185,7 @@ export function StackBuilder({ stack, initialToolIds = [] }: Props) {
               }
             />
             <div className="xl:sticky xl:top-6">
-              <EmailPreview stackName={name} toolIds={toolIds} rules={rules} />
+              <EmailPreview stackName={name} toolIds={toolIds} versions={versions} rules={rules} />
             </div>
           </>
         )}

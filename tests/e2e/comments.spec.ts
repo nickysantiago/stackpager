@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
+import { NODE, POSTGRES } from "./data";
 import { expect, horizontalOverflow, open, readSaved, reload, test, writeSaved } from "./fixtures";
 
-const ALERT = "/alerts/cve-2025-55182";
+const ALERT = `/alerts/${NODE.id}`;
 
 const box = (page: Page) => page.getByLabel("Add a comment");
 const postButton = (page: Page) => page.getByRole("button", { name: "Post comment" });
@@ -23,7 +24,7 @@ test("stay after a reload, oldest first, on their own alert", async ({ page }) =
   await expect(comments(page)).toHaveCount(2);
   await expect(page.locator("main")).toContainText(/First.*Second/s);
 
-  await open(page, "/alerts/cve-2025-49844");
+  await open(page, `/alerts/${POSTGRES.id}`);
   // Saved data has loaded once the stacks are there.
   await expect(page.getByRole("button", { name: /(Mark handled|Reopen) in/ }).first()).toBeVisible();
   await expect(comments(page)).toHaveCount(0);
@@ -66,7 +67,7 @@ test("by someone else are never shown, and never lost", async ({ page }) => {
   await writeSaved(page, "comments", [
     {
       id: "x",
-      alertId: "cve-2025-55182",
+      alertId: NODE.id,
       authorId: "someone-else",
       text: "SECRET NOTE",
       createdAt: "2026-01-01T00:00:00.000Z",

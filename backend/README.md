@@ -1,26 +1,106 @@
 # Stackpager backend
 
-Nothing here yet. This is where the API, the vulnerability and news monitoring, and email delivery will go.
+Collects vulnerabilities and release news for every tool in the catalog, and serves them as alerts. To start it, see the [main README](../README.md#run-it).
 
-Until then, the frontend uses sample alerts and saves stacks and comments in the browser. These are the files to replace with API calls, all in `frontend/src/lib/`:
+Everyone's stacks are checked against the same collected data, so the number of requests to each source stays the same however many people use Stackpager.
 
-| File | What it stands in for |
+## Sources
+
+| Name | Source | What it adds | Checked every |
+| --- | --- | --- | --- |
+| `github` | [GitHub Advisories](https://github.com/advisories) | Vulnerabilities in packages from npm, pip, Maven and so on | 15 minutes |
+| `cve` | [The CVE list](https://github.com/CVEProject/cvelistV5) | Vulnerabilities in everything else, such as databases and operating systems | 30 minutes |
+| `exploited` | [CISA's catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | Which vulnerabilities attackers are using | hour |
+| `epss` | [EPSS](https://www.first.org/epss/) | How likely each one is to be exploited in the next 30 days | 6 hours (it changes daily) |
+| `releases` | [endoflife.date](https://endoflife.date) | New releases, and the end of support | 12 hours |
+
+A source that fails is tried again after at most 15 minutes, and keeps the data it already had.
+
+To check a source right away, name it. Without a name, this checks all of them:
+
+```bash
+docker compose exec collector node src/collect.ts github
+```
+
+## From record to alert
+
+1. [`src/tools.ts`](src/tools.ts) lists the packages and products that belong to each tool. Records about anything else are skipped.
+2. Each record is saved in `advisories`, as its source describes it.
+3. [`src/alerts.ts`](src/alerts.ts) combines records about the same CVE into one alert.
+4. Exploit data is added when an alert is read, so it's always the latest.
+
+The first run loads the past year. After that, only changes are read. Changing `src/tools.ts` loads the year again on the next start. If you change how records are read, raise `PARSER_VERSION` in [`src/collect.ts`](src/collect.ts) to do the same.
+
+When a source doesn't say which versions are affected, or says it in a way the collector can't read, the alert has an empty `versions` list. It means "unknown", not "safe".
+
+## From alert to stack
+
+[`src/match.ts`](src/match.ts) decides which alerts a stack gets. [`src/versions.ts`](src/versions.ts) compares the stack's versions with the affected ones, and has three answers:
+
+| Is the version affected? | The stack gets the alert |
 | --- | --- |
-| `alerts.ts` | The list of alerts |
-| `alert-details.ts` | CVE records, exploit probability and links for each alert |
-| `stack-store.ts` | Saved stacks |
-| `comment-store.ts` | Saved comments |
+| Yes | Always, however old it is |
+| No | Never |
+| Unknown, or no version entered | Only if it came out after the tool was added, or up to 30 days before |
 
-## Comments must be private
+A short version such as `18` stands for every 18.x release. If only some of those are affected, the answer is "unknown".
 
-Only the person who wrote a comment may read or delete it. The frontend filters comments by author, but that only decides what the page shows. The API has to take the author from the signed-in session and check it on every request.
+Windows and SQL Server need the build as well, such as `11 25H2 26200.10248`. Without it, there's no way to tell which updates are installed.
 
-## Data sources
+The stack's own settings come on top: the lowest severity, and the kinds of news. A vulnerability that nobody has rated yet is only included when the stack asks for everything.
 
-The sample alert details came from these public sources. EPSS scores change daily, so refresh them daily.
+## API
 
-| Data | Source |
+Everything is read-only JSON on port 4000. Stacks are sent along with each question and never saved.
+
+| Path | What it returns |
 | --- | --- |
-| CVE records | `https://cveawg.mitre.org/api/cve/<CVE id>` |
-| Exploit probability (EPSS) | `https://api.first.org/data/v1/epss?cve=<CVE id>` |
-| Known exploitation (KEV) | [CISA's Known Exploited Vulnerabilities catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) |
+| `/alerts` | Alerts, newest first |
+| `/alerts/<id>` | Everything about one alert, such as `/alerts/cve-2026-53362` |
+| `/tools` | What is watched for each tool |
+| `/status` | When each source last worked. `late` means it has missed three rounds. |
+| `/health` | Whether the API is running |
+| `POST /match/summary` | The status of each stack, its past year by week, and the latest open alerts |
+| `POST /match/alerts` | The alerts of one or more stacks |
+| `POST /match/alert` | What one alert means for each stack, and why a stack isn't alerted |
+
+`/alerts` takes these filters:
+
+| Filter | Example |
+| --- | --- |
+| `tools` | `tools=nextjs,postgresql` |
+| `kind` | `vulnerability`, `end-of-life` or `release` |
+| `severity` | `severity=high` for high and critical. This leaves out vulnerabilities nobody has rated yet. |
+| `exploited` | `exploited` for the ones in CISA's catalog |
+| `since` | `since=2026-12-01` |
+| `limit`, `offset` | `limit=50&offset=100`. The limit can be up to 200. |
+
+This asks for the open alerts of a stack that runs PostgreSQL 18.3:
+
+```bash
+curl http://localhost:4000/match/alerts -d '{
+  "view": "open",
+  "stacks": [{
+    "id": "shop",
+    "tools": [{ "id": "postgresql", "version": "18.3", "since": "2026-12-01" }],
+    "minSeverity": "high",
+    "news": ["end-of-life"]
+  }]
+}'
+```
+
+`view` can be `open`, `vulnerabilities`, `news` or `all`. `since` is the date that decides about alerts with an unknown answer.
+
+## What it can't see yet
+
+- **HTML, CSS & JS, CircleCI and Bitbucket** have no public source in a fixed format, so nothing is watched for them. `/tools` says so.
+- **Ubuntu, Debian and Alpine** only get the few vulnerabilities that name them directly. Most are filed under the affected package, and need each distribution's own security feed.
+- **News and incidents**, such as a breach at Okta, need the vendors' blogs and status pages.
+- **Which GitHub Actions you use.** A stack with GitHub Actions gets alerts about every published action, so each one starts with "If you use".
+- **Which parts you use.** A version of the Linux kernel gets every flaw in it, including drivers you don't have. One release can bring dozens of alerts that all need the same upgrade.
+
+## Still to build
+
+Sign-in, email, and saving stacks and comments. Until then, the frontend keeps stacks and comments in the browser, in `stack-store.ts` and `comment-store.ts` under `frontend/src/lib/`. Emails should use the same rules as the app, from `src/match.ts`.
+
+**Comments must be private.** Only the person who wrote a comment may read or delete it. The frontend filters comments by author, but that only decides what the page shows. The API has to take the author from the signed-in session and check it on every request.

@@ -1,5 +1,5 @@
-# Builds the app and runs the browser tests against it. Nothing is published to
-# the host, so this can run while the app itself is up.
+# The browser tests (e2e) and the backend's tests. Nothing is published to the
+# host, so these can run while the app itself is up.
 name: stackpager-tests
 
 x-healthcheck: &healthcheck
@@ -8,12 +8,31 @@ x-healthcheck: &healthcheck
   timeout: 30s
   retries: 30
 
+# Kept in memory, so every run starts empty.
+x-database: &database
+  image: postgres:18
+  environment:
+    POSTGRES_USER: test
+    POSTGRES_PASSWORD: test
+    POSTGRES_DB: stackpager_test
+  tmpfs: /var/lib/postgresql
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U test -d stackpager_test"]
+    interval: 1s
+    timeout: 5s
+    retries: 30
+
 services:
   # The production build, which nearly every test uses.
   frontend:
     build:
       context: ../frontend
       target: prod
+    environment: &frontend-environment
+      API_URL: http://api:4000
+    depends_on: &frontend-needs
+      api:
+        condition: service_healthy
     healthcheck: *healthcheck
 
   # The dev server, for dev-server.spec.ts.
@@ -21,11 +40,37 @@ services:
     build:
       context: ../frontend
       target: dev
+    environment: *frontend-environment
+    depends_on: *frontend-needs
     healthcheck: *healthcheck
     networks:
       default:
         # One of the address patterns that next.config.ts allows.
         aliases: [stackpager.local]
+
+  # The real API, with the made-up alerts from e2e/data.ts.
+  api:
+    build: &backend-build
+      context: ../backend
+      target: dev
+    command: sh -c "node repo/tests/e2e/seed.ts && exec node repo/backend/src/api.ts"
+    environment:
+      DATABASE_URL: postgres://test:test@e2e-database:5432/stackpager_test
+    volumes:
+      # The same layout as the repo, inside the folder that has the dependencies.
+      - ../backend/src:/app/repo/backend/src:ro
+      - ../backend/migrations:/app/repo/backend/migrations:ro
+      - ./e2e:/app/repo/tests/e2e:ro
+    depends_on:
+      e2e-database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  e2e-database: *database
 
   e2e:
     build: ./e2e
@@ -36,11 +81,30 @@ services:
       # another machine. Browsers turn some APIs off there.
       BASE_URL: http://frontend:3000
       DEV_URL: http://stackpager.local:3000
-    volumes:
-      # The tests read the sample alerts to visit every alert page.
-      - ../frontend/src/lib:/repo/frontend/src/lib:ro
     depends_on:
       frontend:
         condition: service_healthy
       dev:
         condition: service_healthy
+
+  # The profile keeps these two out of the browser test run.
+  backend:
+    profiles: [backend]
+    build: *backend-build
+    # One file at a time, because they share the database.
+    command: sh -c "npx tsc --noEmit -p repo/tests/backend && node --test --test-concurrency=1 'repo/tests/backend/*.test.ts'"
+    environment:
+      DATABASE_URL: postgres://test:test@database:5432/stackpager_test
+    volumes:
+      - ../backend/src:/app/repo/backend/src:ro
+      - ../backend/migrations:/app/repo/backend/migrations:ro
+      - ../backend/tsconfig.json:/app/repo/backend/tsconfig.json:ro
+      - ../frontend/src/lib:/app/repo/frontend/src/lib:ro
+      - ./backend:/app/repo/tests/backend:ro
+    depends_on:
+      database:
+        condition: service_healthy
+
+  database:
+    <<: *database
+    profiles: [backend]

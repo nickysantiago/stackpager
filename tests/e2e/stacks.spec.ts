@@ -53,18 +53,18 @@ test.describe("editing", () => {
     await expect(page).toHaveURL("/stacks/storefront/edit?step=alerts");
     await expect(page.getByRole("radio", { name: /High and above/ })).toBeChecked();
     await expect(page.getByRole("checkbox", { name: /End of life/ })).toBeChecked();
-    await expect(page.getByRole("checkbox", { name: /Major release/ })).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: /New release/ })).not.toBeChecked();
     await expect(page.getByRole("radio", { name: /As soon as/ })).toBeChecked();
 
     await page.getByRole("button", { name: "Remove you@example.com" }).click();
     await page.getByLabel("Email addresses").fill("oncall@example.com");
     await page.getByRole("radio", { name: /Medium and above/ }).check();
     await page.getByRole("checkbox", { name: /End of life/ }).uncheck();
-    await page.getByRole("checkbox", { name: /Major release/ }).check();
+    await page.getByRole("checkbox", { name: /New release/ }).check();
     await page.getByRole("radio", { name: /Once a day/ }).check();
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page).toHaveURL("/stacks/storefront?saved=1");
-    await expect(page.getByRole("status")).toContainText(
+    await expect(page.locator("main").getByRole("status")).toContainText(
       /Changes saved[\s\S]*8 tools will go to oncall@example\.com\./,
     );
 
@@ -81,7 +81,7 @@ test.describe("editing", () => {
     expect([...after.toolIds].sort()).toEqual([...before.toolIds].sort());
 
     await reload(page);
-    for (const text of ["oncall@example.com", "Medium and above", "Incident, Major release", "Once a day"]) {
+    for (const text of ["oncall@example.com", "Medium and above", "Incident, New release", "Once a day"]) {
       await expect(page.getByText(text).last()).toBeVisible();
     }
     // Back goes to the stack, not to the form that was just saved.
@@ -103,7 +103,7 @@ test.describe("editing", () => {
     await page.getByRole("button", { name: "Save changes" }).first().click();
     await expect(page).toHaveURL("/stacks/legacy-intranet?saved=1");
     await expect(page.getByRole("heading", { level: 1, name: /^Intranet/ })).toBeVisible();
-    await expect(page.getByRole("status")).toContainText("still paused");
+    await expect(page.locator("main").getByRole("status")).toContainText("still paused");
 
     const saved = await savedStack(page, "legacy-intranet");
     expect([...saved.toolIds].sort()).toEqual(["aspnet", "redis", "sql-server"]);

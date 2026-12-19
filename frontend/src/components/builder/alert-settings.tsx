@@ -19,13 +19,13 @@ const severityOptions: { value: Severity; label: string; hint: string }[] = [
   { value: "critical", label: "Critical only", hint: "CVSS 9.0 and up" },
   { value: "high", label: "High and above", hint: "CVSS 7.0 and up" },
   { value: "medium", label: "Medium and above", hint: "CVSS 4.0 and up" },
-  { value: "low", label: "Everything", hint: "Any score" },
+  { value: "low", label: "Everything", hint: "Any score, or not rated yet" },
 ];
 
 const newsOptions: { value: NewsKind; hint: string }[] = [
   { value: "end-of-life", hint: "A version you may run stops getting security fixes" },
-  { value: "incident", hint: "Breaches, outages and compromised packages" },
-  { value: "release", hint: "New major versions with breaking changes" },
+  { value: "incident", hint: "Breaches, outages and compromised packages. Not collected yet." },
+  { value: "release", hint: "New versions, such as PostgreSQL 19" },
 ];
 
 const timingOptions: { value: AlertRules["timing"]; label: string; hint: string }[] = [
@@ -71,7 +71,13 @@ function Choice({
         checked ? "border-ink-2 bg-raised" : "border-line hover:border-line-strong"
       }`}
     >
-      <input type={type} name={name} checked={checked} onChange={onChange} className="mt-0.5 size-4 shrink-0 accent-ink" />
+      <input
+        type={type}
+        name={name}
+        checked={checked}
+        onChange={onChange}
+        className="mt-0.5 size-4 shrink-0 accent-ink"
+      />
       <span className="min-w-0 text-sm">
         <span className="flex items-center gap-2 font-medium">
           {label}
@@ -93,7 +99,14 @@ type Props = {
   secondaryAction: ReactNode;
 };
 
-export function AlertSettings({ rules, onRulesChange, emailMissing = false, submitLabel, onSubmit, secondaryAction }: Props) {
+export function AlertSettings({
+  rules,
+  onRulesChange,
+  emailMissing = false,
+  submitLabel,
+  onSubmit,
+  secondaryAction,
+}: Props) {
   const id = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -174,7 +187,10 @@ export function AlertSettings({ rules, onRulesChange, emailMissing = false, subm
             }`}
           >
             {rules.emails.map((email) => (
-              <span key={email} className="flex h-7 max-w-full items-center gap-1 rounded-md bg-raised pr-1 pl-2.5 text-[13px]">
+              <span
+                key={email}
+                className="flex h-7 max-w-full items-center gap-1 rounded-md bg-raised pr-1 pl-2.5 text-[13px]"
+              >
                 <span className="truncate">{email}</span>
                 <button
                   type="button"

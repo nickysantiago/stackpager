@@ -4,20 +4,28 @@ import { useSyncExternalStore } from "react";
 
 /**
  * A list saved in localStorage that components can subscribe to. It stands in
- * for the API until there is one.
+ * for the API until people can sign in. `complete` fills in fields that items
+ * saved by an older version don't have.
  */
-export function createLocalStore<T>(key: string, initial: T[]) {
+export function createLocalStore<T, Saved = T>(key: string, initial: Saved[], complete: (item: Saved) => T) {
   let cache: T[] | null = null;
   const listeners = new Set<() => void>();
 
   function load(): T[] {
     if (cache) return cache;
     try {
-      const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
-      cache = Array.isArray(saved) ? (saved as T[]) : initial;
+      const text = localStorage.getItem(key);
+      const saved: unknown = JSON.parse(text ?? "null");
+      if (Array.isArray(saved)) {
+        cache = (saved as Saved[]).map(complete);
+        // Saved right away, so that a date filled in today is still the same tomorrow.
+        const completed = JSON.stringify(cache);
+        if (completed !== text) localStorage.setItem(key, completed);
+      }
     } catch {
-      cache = initial;
+      cache = null;
     }
+    cache ??= initial.map(complete);
     return cache;
   }
 

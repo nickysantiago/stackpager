@@ -3,6 +3,7 @@
 import { Bell, Layers } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useSummary } from "@/lib/matches";
 import { useStacks } from "@/lib/stack-store";
 import { account, stackStatus } from "@/lib/stacks";
 import { Logo } from "../logo";
@@ -17,6 +18,7 @@ const links = [
 export function AppNav() {
   const pathname = usePathname();
   const stacks = useStacks();
+  const { data } = useSummary(stacks);
 
   const itemClass = (active: boolean) =>
     `flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${
@@ -57,7 +59,7 @@ export function AppNav() {
                 className={itemClass(active)}
               >
                 <span className="grid size-4 place-items-center">
-                  <StatusDot status={stackStatus(stack)} className="size-2" />
+                  <StatusDot status={stackStatus(stack, data?.stacks[stack.id])} className="size-2" />
                 </span>
                 <span className="truncate">{stack.name}</span>
               </Link>
