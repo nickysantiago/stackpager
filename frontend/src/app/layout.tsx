@@ -1,5 +1,6 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import { Geist, Geist_Mono, VT323 } from "next/font/google";
+import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
 const sans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -12,11 +13,13 @@ export const metadata: Metadata = {
     "Pick the tools you run. Stackpager watches them for vulnerabilities and important news, then emails you.",
 };
 
-export const viewport: Viewport = { themeColor: "#0a0c10" };
-
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} ${lcd.variable}`}>
+    // The script below may set data-theme before React hydrates this element.
+    <html lang="en" className={`${sans.variable} ${mono.variable} ${lcd.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body>{children}</body>
     </html>
   );

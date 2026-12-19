@@ -2,36 +2,56 @@
 
 Pick the tools in your tech stack, and Stackpager watches them for vulnerabilities and important news.
 
-This is the frontend only. Alerts are sample data, stacks are saved in the browser's localStorage, and no emails are sent.
+Only the frontend exists so far. Alerts are sample data, stacks are saved in the browser's localStorage, and no emails are sent.
+
+| Directory | What it holds |
+| --- | --- |
+| [`frontend/`](frontend) | The Next.js app |
+| [`backend/`](backend) | Placeholder for the API and monitoring |
 
 ## Run it
 
-You only need Docker. Dependencies are installed inside the image, not on your machine.
+You only need Docker. Dependencies are installed inside the image, not on your machine. Run this from the top of the repo:
 
 ```bash
 docker compose up --build
 ```
 
-Then open http://localhost:3000. Edits under `src/` reload by themselves. After changing `package.json` or a config file, run the command again.
+Then open http://localhost:3000, or `http://<server-ip>:3000` from another machine.
 
-The port is only open on this machine. If that is a remote server, forward it from your computer with `ssh -L 3000:localhost:3000 <server>`.
+Edits under `frontend/src/` reload by themselves. After changing `package.json` or a config file, run the command again.
 
-Other commands:
+### Who can reach it
+
+The app listens on `0.0.0.0`, so any machine that can reach this one can open it. There is no sign-in yet, so only run it on a network you trust. To keep it on this machine:
+
+```bash
+STACKPAGER_BIND=127.0.0.1 docker compose up --build
+```
+
+`STACKPAGER_PORT` changes the port the same way.
+
+Hot reload works from `192.168.x.x`, `10.x.x.x` and `*.local` addresses. If you open the app through any other address or hostname, add it to `allowedDevOrigins` in `frontend/next.config.ts`, because the Next.js dev server blocks addresses it doesn't know.
+
+### Other commands
 
 ```bash
 docker compose run --rm web npm run lint
 docker compose run --rm web npm run typecheck
-docker build --target prod -t stackpager .
+docker build --target prod -t stackpager frontend
 ```
 
-## Where things are
+## Where things are in the frontend
+
+Paths are relative to `frontend/src/`.
 
 | Path | What it holds |
 | --- | --- |
-| `src/lib/catalog.ts` | Categories and tools in the picker. Add a tool here. |
-| `src/lib/tech-icons.ts` | Logo paths from Simple Icons |
-| `src/lib/alerts.ts` | Sample alerts. Replace with API data. |
-| `src/lib/stacks.ts` | Sample stacks, default alert settings and alert matching |
-| `src/lib/stack-store.ts` | Saves stacks in the browser. Replace with API calls. |
-| `src/components/builder/` | The Create Stack flow |
-| `src/app/globals.css` | Colors, fonts and animations |
+| `lib/catalog.ts` | Categories and tools in the picker. Add a tool here. |
+| `lib/tech-icons.ts` | Logo paths from Simple Icons, with a color for each theme |
+| `lib/alerts.ts` | Sample alerts. Replace with API data. |
+| `lib/stacks.ts` | Sample stacks, default alert settings and alert matching |
+| `lib/stack-store.ts` | Saves stacks in the browser. Replace with API calls. |
+| `components/builder/` | The Create Stack flow |
+| `components/theme-toggle.tsx` | The dark and light mode switch |
+| `app/globals.css` | Colors for both themes, fonts and animations |

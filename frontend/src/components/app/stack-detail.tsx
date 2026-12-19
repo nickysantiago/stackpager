@@ -38,7 +38,7 @@ function DeleteButton({ stack }: { stack: Stack }) {
       <dialog
         ref={dialog}
         aria-labelledby="delete-title"
-        className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-line-strong bg-surface p-6 text-ink backdrop:bg-black/70"
+        className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-line-strong bg-surface p-6 text-ink backdrop:bg-black/60"
       >
         <h2 id="delete-title" className="text-lg font-medium">
           Delete {stack.name}?

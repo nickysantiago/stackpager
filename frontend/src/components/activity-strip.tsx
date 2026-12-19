@@ -69,7 +69,7 @@ export function ActivityStrip({ alerts, weeks, className = "h-7" }: Props) {
       </div>
       {active && hovered !== null && (
         <div
-          className="pointer-events-none absolute bottom-full z-20 mb-2 w-max max-w-64 rounded-lg border border-line-strong bg-raised px-3 py-2 text-xs shadow-xl shadow-black/40"
+          className="pointer-events-none absolute bottom-full z-20 mb-2 w-max max-w-64 rounded-lg border border-line-strong bg-raised px-3 py-2 text-xs shadow-xl shadow-black/40 light:shadow-black/10"
           style={hovered < weeks / 2 ? { left: `${(hovered / weeks) * 100}%` } : { right: `${((weeks - hovered - 1) / weeks) * 100}%` }}
         >
           {active.alerts.length === 0 ? (

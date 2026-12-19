@@ -1,4 +1,5 @@
 import { Database, Fingerprint, UserRoundCheck, type LucideIcon } from "lucide-react";
+import type { CSSProperties } from "react";
 import type { GlyphName, Tool } from "@/lib/catalog";
 import { techIcons, type TechIcon } from "@/lib/tech-icons";
 
@@ -24,8 +25,8 @@ export function ToolIcon({ tool, className = "size-5", colored = false }: Props)
   return (
     <svg
       viewBox="0 0 24 24"
-      className={`${className} transition-colors`}
-      style={{ color: colored ? icon.color : undefined }}
+      className={`${className} transition-colors ${colored ? "text-(--brand) light:text-(--brand-light)" : ""}`}
+      style={colored ? ({ "--brand": icon.color, "--brand-light": icon.light } as CSSProperties) : undefined}
       fill="currentColor"
       aria-hidden="true"
     >

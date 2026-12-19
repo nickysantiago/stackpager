@@ -11,10 +11,11 @@ import { buttonClass } from "../button";
 import { AlertSettings } from "./alert-settings";
 import { EmailPreview } from "./email-preview";
 import { SelectionSummary } from "./selection-summary";
+import { StackNameField } from "./stack-name-field";
 import { ToolPicker } from "./tool-picker";
 
 const steps = [
-  { id: "tools", label: "Pick your tools" },
+  { id: "tools", label: "Name and tools" },
   { id: "alerts", label: "Set up alerts" },
 ] as const;
 
@@ -25,13 +26,13 @@ export function StackBuilder({ initialToolIds }: { initialToolIds: string[] }) {
   const searchParams = useSearchParams();
 
   const [toolIds, setToolIds] = useState<string[]>(initialToolIds);
-  const [customName, setCustomName] = useState<string | null>(null);
+  const [nameInput, setNameInput] = useState("");
   const [rules, setRules] = useState<AlertRules>(defaultRules);
   const [needsTool, setNeedsTool] = useState(false);
 
   const tools = resolveTools(toolIds);
   const suggestedName = tools.slice(0, 3).map((tool) => tool.name).join(" + ");
-  const name = customName ?? suggestedName;
+  const name = nameInput.trim() || suggestedName;
 
   // The step lives in the URL so the browser's back button returns to the picker.
   const step: StepId = searchParams.get("step") === "alerts" && tools.length > 0 ? "alerts" : "tools";
@@ -52,7 +53,7 @@ export function StackBuilder({ initialToolIds }: { initialToolIds: string[] }) {
   }
 
   function create(finalRules: AlertRules) {
-    const stack = createStack({ name: name.trim(), toolIds: tools.map((tool) => tool.id), rules: finalRules });
+    const stack = createStack({ name, toolIds: tools.map((tool) => tool.id), rules: finalRules });
     router.push(`/stacks/${stack.id}?created=1`);
   }
 
@@ -88,7 +89,10 @@ export function StackBuilder({ initialToolIds }: { initialToolIds: string[] }) {
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
         {step === "tools" ? (
           <>
-            <ToolPicker selected={toolIds} onToggle={toggleTool} />
+            <div className="min-w-0 space-y-8">
+              <StackNameField value={nameInput} suggestion={suggestedName} onChange={setNameInput} />
+              <ToolPicker selected={toolIds} onToggle={toggleTool} />
+            </div>
             <div className="hidden xl:sticky xl:top-6 xl:block">
               <SelectionSummary
                 tools={tools}
@@ -113,15 +117,13 @@ export function StackBuilder({ initialToolIds }: { initialToolIds: string[] }) {
         ) : (
           <>
             <AlertSettings
-              name={name}
-              onNameChange={setCustomName}
               rules={rules}
               onRulesChange={setRules}
               onBack={() => goTo("tools")}
               onCreate={create}
             />
             <div className="xl:sticky xl:top-6">
-              <EmailPreview stackName={name.trim() || "Your stack"} toolIds={toolIds} rules={rules} />
+              <EmailPreview stackName={name} toolIds={toolIds} rules={rules} />
             </div>
           </>
         )}

@@ -83,24 +83,21 @@ function Choice({
 }
 
 type Props = {
-  name: string;
-  onNameChange: (name: string) => void;
   rules: AlertRules;
   onRulesChange: (rules: AlertRules) => void;
   onBack: () => void;
   onCreate: (rules: AlertRules) => void;
 };
 
-export function AlertSettings({ name, onNameChange, rules, onRulesChange, onBack, onCreate }: Props) {
+export function AlertSettings({ rules, onRulesChange, onBack, onCreate }: Props) {
   const id = useId();
-  const nameRef = useRef<HTMLInputElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
-  const [nameError, setNameError] = useState("");
   const [emailError, setEmailError] = useState("");
 
   // Moving between steps replaces the form, so put focus where the new one starts.
-  useEffect(() => nameRef.current?.focus({ preventScroll: true }), []);
+  useEffect(() => headingRef.current?.focus({ preventScroll: true }), []);
 
   /** Folds the typed address into the list. Returns null if it isn't valid. */
   function commitDraft(): string[] | null {
@@ -119,11 +116,6 @@ export function AlertSettings({ name, onNameChange, rules, onRulesChange, onBack
 
   function submit() {
     const emails = commitDraft();
-    if (!name.trim()) {
-      setNameError("Give this stack a name.");
-      nameRef.current?.focus();
-      return;
-    }
     if (!emails) {
       emailRef.current?.focus();
       return;
@@ -146,31 +138,9 @@ export function AlertSettings({ name, onNameChange, rules, onRulesChange, onBack
     >
       <Panel>
         <div className="px-5 py-6 sm:px-6">
-          <label htmlFor={`${id}-name`} className="text-[15px] font-medium">
-            Stack name
-          </label>
-          <input
-            ref={nameRef}
-            id={`${id}-name`}
-            value={name}
-            maxLength={60}
-            onChange={(event) => {
-              setNameError("");
-              onNameChange(event.target.value);
-            }}
-            aria-invalid={nameError !== ""}
-            aria-describedby={nameError ? `${id}-name-error` : undefined}
-            className="mt-3 h-10 w-full rounded-lg border border-line-strong bg-canvas px-3 text-sm aria-invalid:border-critical"
-          />
-          {nameError && (
-            <p id={`${id}-name-error`} role="alert" className="mt-2 text-[13px] text-critical">
-              {nameError}
-            </p>
-          )}
-        </div>
-
-        <div className="border-t border-line px-5 py-6 sm:px-6">
-          <h2 className="text-[15px] font-medium">Where to send alerts</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="text-[15px] font-medium outline-none">
+            Where to send alerts
+          </h2>
           <ul className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {channels.map(({ name: channel, icon: Icon, ready }) => (
               <li
@@ -190,7 +160,7 @@ export function AlertSettings({ name, onNameChange, rules, onRulesChange, onBack
             Email addresses
           </label>
           <div
-            className={`mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border bg-canvas p-1.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${
+            className={`mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border bg-canvas p-1.5 light:bg-surface focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${
               emailError ? "border-critical" : "border-line-strong"
             }`}
           >

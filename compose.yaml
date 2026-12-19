@@ -1,11 +1,11 @@
 services:
   web:
     build:
-      context: .
+      context: ./frontend
       target: dev
     ports:
-      # Only reachable from this machine. Set STACKPAGER_BIND=0.0.0.0 to open it to the network.
+      # Reachable from other machines on the network. Set STACKPAGER_BIND=127.0.0.1 to keep it local.
       - "${STACKPAGER_BIND:-0.0.0.0}:${STACKPAGER_PORT:-3000}:3000"
     volumes:
       # Source only. Dependencies stay inside the image, so nothing is installed on the host.
-      - ./src:/app/src:ro
+      - ./frontend/src:/app/src:ro

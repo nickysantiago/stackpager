@@ -37,7 +37,8 @@ export function ToolPicker({ selected, onToggle }: { selected: string[]; onToggl
 
   return (
     <div className="min-w-0">
-      <p className="max-w-[60ch] text-[15px] text-ink-2">
+      <h2 className="text-[15px] font-medium">Tools</h2>
+      <p className="mt-1 max-w-[60ch] text-sm text-ink-2">
         Pick everything you run. Choose as many as you like from each category, and skip the ones that don&apos;t apply.
       </p>
 
@@ -86,7 +87,7 @@ export function ToolPicker({ selected, onToggle }: { selected: string[]; onToggl
         <div className="mt-4 space-y-9">
           {results.map((category) => (
             <fieldset key={category.id} id={category.id}>
-              <legend className="mb-3 text-[15px] font-medium">{category.name}</legend>
+              <legend className="mb-3 text-sm font-medium">{category.name}</legend>
               <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 md:grid-cols-3">
                 {category.tools.map((tool) => (
                   <ToolTile

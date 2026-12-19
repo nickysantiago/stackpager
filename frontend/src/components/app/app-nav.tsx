@@ -7,6 +7,7 @@ import { useStacks } from "@/lib/stack-store";
 import { account, stackStatus } from "@/lib/stacks";
 import { Logo } from "../logo";
 import { StatusDot } from "../status";
+import { ThemeToggle } from "../theme-toggle";
 
 const links = [
   { href: "/stacks", label: "Stacks", icon: Layers },
@@ -23,7 +24,7 @@ export function AppNav() {
     }`;
 
   return (
-    <div className="sticky top-0 z-30 flex items-center gap-4 border-b border-line bg-canvas px-4 py-2.5 lg:h-dvh lg:flex-col lg:items-stretch lg:gap-7 lg:border-r lg:border-b-0 lg:px-3 lg:py-5">
+    <div className="sticky top-0 z-30 flex items-center gap-2 border-b sm:gap-4 border-line bg-canvas px-4 py-2.5 lg:h-dvh lg:flex-col lg:items-stretch lg:gap-7 lg:border-r lg:border-b-0 lg:px-3 lg:py-5">
       <Link href="/" className="rounded-lg lg:px-2.5">
         <Logo />
       </Link>
@@ -33,12 +34,15 @@ export function AppNav() {
           const active = pathname.startsWith(href);
           return (
             <Link key={href} href={href} aria-current={active ? "page" : undefined} className={itemClass(active)}>
-              <Icon className="size-4" aria-hidden="true" />
+              <Icon className="size-4 max-sm:hidden" aria-hidden="true" />
               {label}
             </Link>
           );
         })}
       </nav>
+
+      {/* On larger screens the toggle sits in the bar above the page instead. */}
+      <ThemeToggle className="lg:hidden" />
 
       {stacks && stacks.length > 0 && (
         <nav aria-label="Your stacks" className="hidden min-h-0 flex-1 flex-col gap-1 overflow-y-auto lg:flex">

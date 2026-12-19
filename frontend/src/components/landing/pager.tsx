@@ -11,7 +11,10 @@ const messages = ["cve-2025-55182", "cve-2025-49844", "postgresql-13-eol", "cve-
   .map((id) => sampleAlerts.find((alert) => alert.id === id))
   .filter((alert): alert is Alert => alert !== undefined);
 
-/** A working pager: the keys page through sample alerts, and it advances by itself until used. */
+/**
+ * A working pager: the keys page through sample alerts, and it advances by itself until used.
+ * It is a dark object in both themes, so its colors are fixed instead of themed.
+ */
 export function Pager() {
   const [index, setIndex] = useState(0);
   const [hovered, setHovered] = useState(false);
@@ -31,7 +34,7 @@ export function Pager() {
   }
 
   const keyClass =
-    "grid h-9 w-14 place-items-center rounded-full bg-[#2b313d] text-ink-2 shadow-[inset_0_1px_0_#4a5264,0_2px_0_#0b0d12] transition-transform hover:text-ink active:translate-y-0.5 active:shadow-[inset_0_1px_0_#4a5264]";
+    "grid h-9 w-14 place-items-center rounded-full bg-[#2b313d] text-[#aab2c0] shadow-[inset_0_1px_0_#4a5264,0_2px_0_#0b0d12] transition-transform hover:text-white active:translate-y-0.5 active:shadow-[inset_0_1px_0_#4a5264]";
 
   return (
     <div
@@ -39,7 +42,7 @@ export function Pager() {
       aria-label="Pager showing sample alerts"
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
-      className="w-full max-w-[27rem] rotate-[-4deg] rounded-[2.25rem] bg-linear-to-b from-[#2c323e] to-[#171b23] p-4 shadow-[inset_0_1px_0_#566074,inset_0_-2px_0_#0b0d12,0_40px_80px_-20px_#000] sm:p-5"
+      className="w-full max-w-[27rem] rotate-[-4deg] rounded-[2.25rem] bg-linear-to-b from-[#2c323e] to-[#171b23] p-4 shadow-[inset_0_1px_0_#566074,inset_0_-2px_0_#0b0d12,0_40px_80px_-20px_#000] light:shadow-[inset_0_1px_0_#566074,inset_0_-2px_0_#0b0d12,0_40px_60px_-24px_rgb(18_21_28/0.55)] sm:p-5"
     >
       <div className="rounded-[1.4rem] bg-[#07080b] p-3 shadow-[inset_0_2px_6px_#000,0_1px_0_#3a4150] sm:p-3.5">
         <div className="relative h-56 overflow-hidden rounded-lg bg-lcd px-4 py-3 font-lcd text-lcd-ink shadow-[inset_0_3px_10px_rgb(27_36_18/0.45)] sm:h-52">
@@ -65,9 +68,9 @@ export function Pager() {
         </div>
       </div>
       <div className="mt-4 flex items-center justify-between px-2">
-        <span className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-ink-3">
+        <span className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-[#838c9c]">
           <span
-            className={`size-2.5 rounded-full ${isCritical ? "animate-pulse bg-critical shadow-[0_0_12px_var(--color-critical)]" : "bg-[#3a4150]"}`}
+            className={`size-2.5 rounded-full ${isCritical ? "animate-pulse bg-[#f4575a] shadow-[0_0_12px_#f4575a]" : "bg-[#3a4150]"}`}
             aria-hidden="true"
           />
           stackpager

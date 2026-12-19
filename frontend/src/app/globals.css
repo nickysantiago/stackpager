@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+@custom-variant light (&:where([data-theme="light"] *));
+
+/* Dark is the default theme. Light overrides the same tokens below. */
 @theme {
   --color-canvas: #0a0c10;
   --color-surface: #10131a;
@@ -39,8 +42,29 @@
 }
 
 @layer base {
-  html {
+  :root {
     color-scheme: dark;
+  }
+  [data-theme="light"] {
+    color-scheme: light;
+
+    --color-canvas: #f4f5f8;
+    --color-surface: #ffffff;
+    --color-raised: #eceff4;
+    --color-line: #dfe3ea;
+    --color-line-strong: #b7bfcc;
+
+    --color-ink: #12151c;
+    --color-ink-2: #444d5c;
+    --color-ink-3: #5f6878;
+
+    --color-critical: #c5252b;
+    --color-high: #ad4a0c;
+    --color-medium: #855800;
+    --color-low: #2b5fb3;
+    --color-clear: #11733b;
+  }
+  html {
     background: var(--color-canvas);
     scroll-padding-top: 8rem;
   }

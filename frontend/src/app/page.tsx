@@ -5,6 +5,7 @@ import { EmailPreview } from "@/components/builder/email-preview";
 import { buttonClass } from "@/components/button";
 import { Pager } from "@/components/landing/pager";
 import { Logo } from "@/components/logo";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { ToolIcon } from "@/components/tool-icon";
 import { sampleAlerts } from "@/lib/alerts";
 import { categories } from "@/lib/catalog";
@@ -16,7 +17,7 @@ const footerLinks = ["Docs", "Pricing", "Changelog", "Status", "Privacy", "Terms
 
 const steps = [
   {
-    title: "Pick your tools",
+    title: "Name it and pick your tools",
     body: "Choose from frameworks, databases, auth providers, CI, operating systems and infrastructure.",
   },
   {
@@ -64,16 +65,17 @@ export default function LandingPage() {
             <Link href="/stacks" className={buttonClass("ghost", "sm")}>
               Sign in
             </Link>
-            <Link href="/stacks/new" className={buttonClass("primary", "sm")}>
+            <Link href="/stacks/new" className={buttonClass("primary", "sm", "max-sm:hidden")}>
               Create stack
             </Link>
+            <ThemeToggle className="ml-2" />
           </div>
         </div>
       </header>
 
-      <main>
+      <main className="overflow-x-clip">
         <section
-          className={`${shell} grid items-center gap-14 overflow-x-clip pt-16 pb-24 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-10 lg:pt-28 lg:pb-32`}
+          className={`${shell} grid items-center gap-14 pt-16 pb-24 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-10 lg:pt-28 lg:pb-32`}
         >
           <div>
             <h1 className="text-[2.6rem] leading-[1.04] font-semibold tracking-[-0.035em] text-balance sm:text-6xl">
