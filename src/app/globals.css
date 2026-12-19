@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #0a0c10;
+  --color-surface: #10131a;
+  --color-raised: #181c25;
+  --color-line: #222733;
+  --color-line-strong: #394152;
+
+  --color-ink: #eef1f5;
+  --color-ink-2: #aab2c0;
+  --color-ink-3: #838c9c;
+
+  /* Color is reserved for status. The interface itself stays neutral. */
+  --color-critical: #f4575a;
+  --color-high: #f18a59;
+  --color-medium: #fbb315;
+  --color-low: #7fa8e8;
+  --color-clear: #3fc47f;
+
+  --color-lcd: #b4c596;
+  --color-lcd-ink: #1b2412;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-lcd: var(--font-vt323), ui-monospace, monospace;
+
+  --animate-ping-soft: ping-soft 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+  --animate-lcd-in: lcd-in 320ms steps(5);
+
+  @keyframes ping-soft {
+    0% { transform: scale(1); opacity: 0.5; }
+    70%, 100% { transform: scale(2.6); opacity: 0; }
+  }
+  @keyframes lcd-in {
+    from { clip-path: inset(0 0 100% 0); }
+    to { clip-path: inset(0); }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-canvas);
+    scroll-padding-top: 8rem;
+  }
+  body {
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-ink);
+    color: var(--color-canvas);
+  }
+  button:not(:disabled),
+  label:has(input:not(:disabled)) {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
