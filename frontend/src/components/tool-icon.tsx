@@ -1,4 +1,4 @@
-import { Database, Fingerprint, UserRoundCheck, type LucideIcon } from "lucide-react";
+import { Database, Fingerprint, SquareTerminal, UserRoundCheck, type LucideIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import type { GlyphName, Tool } from "@/lib/catalog";
 import { techIcons, type TechIcon } from "@/lib/tech-icons";
@@ -6,6 +6,7 @@ import { techIcons, type TechIcon } from "@/lib/tech-icons";
 const glyphs: Record<GlyphName, LucideIcon> = {
   cognito: UserRoundCheck,
   entra: Fingerprint,
+  openssh: SquareTerminal,
   sqlserver: Database,
 };
 

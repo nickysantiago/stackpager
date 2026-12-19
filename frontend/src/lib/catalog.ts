@@ -1,7 +1,7 @@
 import type { TechIconName } from "./tech-icons";
 
 /** Tools without a freely licensed logo use a neutral glyph instead. */
-export type GlyphName = "cognito" | "entra" | "sqlserver";
+export type GlyphName = "cognito" | "entra" | "openssh" | "sqlserver";
 
 export type Tool = {
   id: string;
@@ -112,6 +112,7 @@ export const categories: Category[] = [
       { id: "kubernetes", name: "Kubernetes", icon: "kubernetes" },
       { id: "nginx", name: "NGINX", icon: "nginx" },
       { id: "apache", name: "Apache HTTP Server", icon: "apache" },
+      { id: "openssh", name: "OpenSSH", icon: "openssh" },
       { id: "terraform", name: "Terraform", icon: "terraform" },
       { id: "cloudflare", name: "Cloudflare", icon: "cloudflare" },
     ],
