@@ -30,6 +30,7 @@ const reasons: Record<NonNullable<ToolResult["reason"]>, string | null> = {
   severity: "Not alerted, because the severity is below this stack's setting",
   unrated: "Not alerted, because nobody has rated its severity yet",
   news: "Not alerted, because this kind of news is off for this stack",
+  before: "Not alerted, because it's from before this stack's alerts start",
   old: "Not alerted, because it's from before you added this tool",
   // The version already says it.
   version: null,
@@ -79,7 +80,9 @@ function StackEntry({ stack, entry, alertId }: { stack: Stack; entry: Entry; ale
           Edit versions
         </Link>
       ) : (
-        main.reason !== "version" && (
+        // Nothing to change when it's the version or the date that rules it out.
+        main.reason !== "version" &&
+        main.reason !== "before" && (
           <Link
             href={`/stacks/${stack.id}/edit?step=alerts`}
             aria-label={`Change alert settings for ${stack.name}`}

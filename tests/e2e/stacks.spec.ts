@@ -1,3 +1,4 @@
+import { daysAgo } from "./data";
 import { expect, open, readSaved, reload, test, tile, writeSaved } from "./fixtures";
 
 type SavedStack = { id: string; name: string; toolIds: string[]; rules: object; handled: string[]; paused: boolean };
@@ -36,10 +37,34 @@ test("handles having no stacks, and broken saved data", async ({ page }) => {
   await expect(page.locator("main").getByText("Storefront")).toBeVisible();
 });
 
-test("the activity strip explains each week on hover", async ({ page }) => {
+test("the chart counts vulnerabilities by month", async ({ page }) => {
   await open(page, "/stacks/storefront");
-  await page.locator("[role=img] > span").nth(-3).hover();
-  await expect(page.getByText(/Week of/)).toBeVisible();
+  const chart = page.getByRole("img", { name: "2 vulnerabilities published in the last 12 months" });
+  const months = chart.locator("> div");
+  await expect(months).toHaveCount(12);
+
+  // The critical one is 3 days old, so it can be in this month or the one before.
+  const isThisMonth = daysAgo(3).slice(0, 7) === daysAgo(0).slice(0, 7);
+  await months.nth(isThisMonth ? 11 : 10).hover();
+  await expect(chart).toContainText(/1\s*Critical/);
+  await months.nth(0).hover();
+  await expect(chart).toContainText("Nothing published");
+  await page.getByRole("heading", { level: 1 }).hover();
+  await expect(chart).not.toContainText("Nothing published");
+
+  // The same with the keyboard, and as a table for screen readers.
+  await page.getByRole("button", { name: "Delete stack" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(chart).toBeFocused();
+  await expect(chart).toContainText("so far");
+  for (let month = 0; month < 12; month++) await page.keyboard.press("ArrowLeft");
+  await expect(chart).toContainText("Nothing published");
+  await expect(chart).not.toContainText("so far");
+  const rows = page.getByRole("table", { name: "Vulnerabilities by month" }).getByRole("row");
+  await expect(rows).toHaveCount(13);
+
+  await open(page, "/stacks");
+  await expect(page.getByRole("img", { name: /published in the last 12 months/ })).toHaveCount(4);
 });
 
 test.describe("editing", () => {

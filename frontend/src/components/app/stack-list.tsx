@@ -7,15 +7,13 @@ import { resolveTools } from "@/lib/catalog";
 import { useSummary, type Summary } from "@/lib/matches";
 import { useStacks } from "@/lib/stack-store";
 import { stackStatus, type Stack, type StackStatus, type StackSummary } from "@/lib/stacks";
-import { ActivityStrip } from "../activity-strip";
 import { AlertBadge } from "../alert-row";
 import { buttonClass } from "../button";
+import { MonthChart } from "../month-chart";
 import { StatusDot, statusLabels, statusStyles } from "../status";
 import { ToolIconRow } from "../tool-icon";
 import { LoadError } from "./load-error";
 import { LoadingPanel, PageHeader, Panel } from "./panel";
-
-const WEEKS = 26;
 
 function statusText(status: StackStatus | null, summary: StackSummary | undefined) {
   if (!status || !summary) return status === "paused" ? "Paused" : "Status unknown";
@@ -43,7 +41,7 @@ function StackRow({ stack, summary }: { stack: Stack; summary: StackSummary | un
         </div>
       </div>
       <div className={`relative z-10 hidden md:block ${stack.paused ? "opacity-40" : ""}`}>
-        {summary && <ActivityStrip weeks={summary.weeks.slice(-WEEKS)} />}
+        {summary && <MonthChart months={summary.months} compact />}
       </div>
       <ChevronRight className="size-4 text-ink-3" aria-hidden="true" />
     </li>
@@ -167,7 +165,7 @@ export function StackList() {
             <span>
               {stacks.length} {stacks.length === 1 ? "stack" : "stacks"}
             </span>
-            <span className="w-11 grow-0 basis-[12.9rem]">Last {WEEKS} weeks</span>
+            <span className="w-11 grow-0 basis-[12.9rem]">Vulnerabilities by month</span>
           </div>
           <ul className="divide-y divide-line">
             {stacks.map((stack) => (

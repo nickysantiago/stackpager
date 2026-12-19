@@ -1,7 +1,15 @@
 "use client";
 
 import { createLocalStore } from "./local-store";
-import { completeStack, sampleStacks, startDates, type SavedStack, type Stack } from "./stacks";
+import {
+  completeStack,
+  daysAgo,
+  NEW_STACK_DAYS,
+  sampleStacks,
+  startDates,
+  type SavedStack,
+  type Stack,
+} from "./stacks";
 
 // Stacks live in localStorage until people can sign in. Everything that touches
 // storage is in this file, so swapping it out should not affect the UI.
@@ -33,7 +41,14 @@ export function createStack(input: StackInput): Stack {
     reservedIds.includes(candidate) || stacks.some((stack) => stack.id === candidate);
   for (let n = 2; taken(id); n++) id = `${base}-${n}`;
 
-  const stack: Stack = { ...input, since: startDates(input.toolIds), id, paused: false, handled: [] };
+  const stack: Stack = {
+    ...input,
+    since: startDates(input.toolIds),
+    id,
+    paused: false,
+    handled: [],
+    alertsSince: daysAgo(NEW_STACK_DAYS),
+  };
   save([stack, ...stacks]);
   return stack;
 }

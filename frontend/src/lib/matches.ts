@@ -38,7 +38,7 @@ export type Explanation = {
       answer: "yes" | "no" | "unknown";
       action: string;
       /** Why the stack isn't alerted. Null if it is. */
-      reason: "severity" | "unrated" | "news" | "version" | "old" | null;
+      reason: "severity" | "unrated" | "news" | "version" | "before" | "old" | null;
     }[];
   }[];
 };

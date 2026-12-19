@@ -209,7 +209,36 @@ test("sorts by date and by severity", async () => {
   assert.deepEqual(await order("severity"), ["1", "6", "4", "2", "3", "postgresql-19-release"]);
 });
 
-test("sums up each stack, with its history by week", async () => {
+test("leaves out everything from before the stack's own start", async () => {
+  const news = { minSeverity: "low", news: ["end-of-life", "release"] };
+  const ids = async (since: string, version = "18.3") =>
+    (await ask("alerts", { stacks: [stack(version, { ...news, since })] })).body.alerts.map(({ id }: { id: string }) =>
+      id.replace("cve-2026-", ""),
+    );
+  // The first day counts, and it doesn't matter that the version is affected.
+  assert.deepEqual(await ids(daysAgo(3)), ["postgresql-19-release", "1", "2"]);
+  assert.deepEqual(await ids(daysAgo(2)), ["postgresql-19-release", "1"]);
+  assert.deepEqual(await ids(daysAgo(0)), []);
+  assert.deepEqual(await ids(daysAgo(7), "13.0"), ["postgresql-19-release", "4"], "support ended long before");
+
+  const recent = stack("18.3", { since: daysAgo(4) });
+  const { body } = await ask("summary", { stacks: [recent, stack("18.3", { id: "calm", since: daysAgo(1) })] });
+  const { shop, calm } = body.stacks;
+  assert.deepEqual([shop.open, shop.openVulnerabilities, shop.worst], [1, 1, "critical"]);
+  assert.deepEqual([calm.open, calm.openVulnerabilities, calm.worst], [0, 0, null]);
+  assert.deepEqual(
+    body.latest.map((alert: any) => [alert.id, alert.stacks]),
+    [["cve-2026-1", ["shop"]]],
+  );
+  // The history still has the whole year.
+  const total = calm.months.reduce(
+    (sum: number, { severities }: any) => sum + severities.critical + severities.high,
+    0,
+  );
+  assert.equal(total, 4);
+});
+
+test("sums up each stack, with its history by month", async () => {
   const { body } = await ask("summary", {
     stacks: [
       stack("18.3"),
@@ -221,12 +250,21 @@ test("sums up each stack, with its history by week", async () => {
   assert.deepEqual([shop.open, shop.openVulnerabilities, shop.worst], [3, 3, "critical"]);
   assert.deepEqual([done.open, done.worst], [0, null]);
   assert.equal(off.open, 1);
-  assert.equal(shop.weeks.length, 52);
-  const thisWeek = shop.weeks.at(-1);
-  assert.deepEqual([thisWeek.start, thisWeek.count, thisWeek.worst], [daysAgo(6), 2, "critical"]);
-  assert.deepEqual(thisWeek.top[0], { title: "Flaw 1", severity: "critical" });
+
+  const months = shop.months.map(({ month }: { month: string }) => month);
+  assert.equal(new Set(months).size, 12);
+  assert.deepEqual(months, months.toSorted());
+  assert.equal(months.at(-1), daysAgo(0).slice(0, 7));
+  // Which month each one falls in depends on today.
+  const count = (months: any[], severity: string, days: number) =>
+    months.find(({ month }) => month === daysAgo(days).slice(0, 7)).severities[severity];
+  const total = (months: any[], severity: string) => months.reduce((sum, month) => sum + month.severities[severity], 0);
+  assert.deepEqual([count(shop.months, "critical", 2), total(shop.months, "critical")], [1, 1]);
+  // Flaw 5 may not apply, and is too old for an alert, but it's part of the history.
+  assert.deepEqual([count(shop.months, "high", 100), total(shop.months, "high")], [2, 3]);
+  assert.equal(total(shop.months, "medium"), 0, "left out by the stack's settings");
   // Handled alerts stay in the history.
-  assert.equal(done.weeks.at(-1).count, 1);
+  assert.equal(count(done.months, "high", 5), 1);
   assert.deepEqual(
     body.latest.map((alert: any) => alert.id),
     ["cve-2026-1", "cve-2026-4", "cve-2026-6"],
@@ -245,6 +283,8 @@ test("explains why a stack is alerted or not", async () => {
   assert.deepEqual(await reasons("cve-2026-2", stack("18.3")), [false, "yes", "severity"]);
   assert.deepEqual(await reasons("cve-2026-3", stack("18.3")), [false, "yes", "unrated"]);
   assert.deepEqual(await reasons("cve-2026-5", stack("18.3")), [false, "unknown", "old"]);
+  assert.deepEqual(await reasons("cve-2026-6", stack("18.3", { since: daysAgo(7) })), [false, "yes", "before"]);
+  assert.deepEqual(await reasons("cve-2026-6", stack("18.4", { since: daysAgo(7) })), [false, "no", "version"]);
   assert.deepEqual(await reasons("postgresql-19-release", stack("")), [false, "unknown", "news"]);
   assert.deepEqual(await explain("cve-2026-7", stack("18.3")), [], "doesn't use Redis");
   assert.equal((await ask("alert", { stacks: [], alert: "cve-2026-99" })).status, 404);
@@ -270,6 +310,7 @@ test("turns away bad input", async () => {
     ["news", { stacks: [stack("", { news: ["gossip"] })] }],
     ["long version", { stacks: [stack("1".repeat(61))] }],
     ["date", { stacks: [stack("", { tools: [{ id: "redis", since: "yesterday" }] })] }],
+    ["the stack's date", { stacks: [stack("", { since: "yesterday" })] }],
     ["too many stacks", { stacks: Array(101).fill(stack("")) }],
   ];
   for (const [name, body] of bad) assert.equal((await ask("summary", body)).status, 400, name);

@@ -13,6 +13,11 @@ test("a version decides which alerts a stack gets", async ({ page }) => {
 
   await expect(page).toHaveURL("/stacks/orders?created=1");
   await expect(main.getByText("18.3", { exact: true })).toBeVisible();
+  // The alerts here are older than a new stack goes back, so this one gets to start earlier.
+  const [{ alertsSince, ...orders }] = await readSaved(page, "stacks");
+  expect(alertsSince).toMatch(/^\d{4}-\d\d-\d\d$/);
+  await writeSaved(page, "stacks", [orders]);
+  await reload(page);
   await expect(main.getByText(POSTGRES.title)).toBeVisible();
   await expect(main.getByText(POSTGRES_OLD.title)).toBeVisible();
   await expect(main.getByText("Upgrade to 18.4")).toBeVisible();

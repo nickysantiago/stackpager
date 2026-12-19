@@ -4,15 +4,15 @@ import { Check, CircleCheck, Mail, Pause, Pencil, Play, Trash2, X } from "lucide
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
-import { newsLabels, severityLabels } from "@/lib/alerts";
+import { formatDate, newsLabels, severityLabels } from "@/lib/alerts";
 import { categories, resolveTools } from "@/lib/catalog";
 import { useSummary } from "@/lib/matches";
 import { deleteStack, setHandled, setPaused, useStacks } from "@/lib/stack-store";
-import { stackStatus, type Stack } from "@/lib/stacks";
+import { NEW_STACK_DAYS, stackStatus, type Stack } from "@/lib/stacks";
 import { listNames } from "@/lib/text";
-import { ActivityStrip } from "../activity-strip";
 import { AlertRow } from "../alert-row";
 import { buttonClass } from "../button";
+import { MonthChart } from "../month-chart";
 import { StatusDot, statusLabels, statusStyles } from "../status";
 import { ToolIcon } from "../tool-icon";
 import { AlertList } from "./alert-list";
@@ -71,15 +71,23 @@ const empty = {
 };
 
 function SavedNotice({ notice, stack, onDismiss }: { notice: Notice; stack: Stack; onDismiss: () => void }) {
+  const created = notice === "created";
+  const tools = `${stack.toolIds.length} ${stack.toolIds.length === 1 ? "tool" : "tools"}`;
   return (
     <div role="status" className="flex items-start gap-3 rounded-xl border border-clear/30 bg-clear/8 px-5 py-4">
       <CircleCheck className="mt-0.5 size-5 shrink-0 text-clear" aria-hidden="true" />
       <div className="min-w-0 flex-1 text-sm">
-        <p className="font-medium">{notice === "created" ? "Stack created" : "Changes saved"}</p>
+        <p className="font-medium break-words">{created ? `${stack.name} is ready` : "Changes saved"}</p>
+        {created && (
+          <p className="mt-0.5 text-ink-2">
+            To get you started, the list below has the most recent vulnerabilities for your stack, from the last{" "}
+            {NEW_STACK_DAYS} days.
+          </p>
+        )}
         <p className="mt-0.5 break-words text-ink-2">
           {stack.paused
             ? "This stack is still paused, so it won't send alerts until you resume it."
-            : `Alerts for ${stack.toolIds.length} ${stack.toolIds.length === 1 ? "tool" : "tools"} will go to ${listNames(stack.rules.emails)}.`}
+            : `${created ? "New alerts" : "Alerts"} for ${tools} will go to ${listNames(stack.rules.emails)}.`}
         </p>
       </div>
       <button type="button" aria-label="Dismiss" className="text-ink-3 hover:text-ink" onClick={onDismiss}>
@@ -100,6 +108,7 @@ export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
 
   const status = stackStatus(stack, summary);
   const withoutVersion = resolveTools(stack.toolIds).filter((tool) => tool.version && !stack.versions[tool.id]);
+  const versionsUnknown = stack.toolIds.some((toolId) => !stack.versions[toolId]);
   const partlyWatched = resolveTools(stack.toolIds).filter(({ coverage }) => coverage === "partial");
   const { rules } = stack;
   const editHref = `/stacks/${stack.id}/edit`;
@@ -170,15 +179,13 @@ export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="space-y-6">
           <Panel className="p-5">
-            <h2 className="text-sm font-medium">Vulnerabilities by week</h2>
-            <p className="mt-1 mb-5 text-[13px] text-ink-3">
-              Taller bars are more severe. Short gray bars are quiet weeks.
+            <h2 className="text-sm font-medium">Vulnerabilities by month</h2>
+            <p className="mt-1 mb-6 text-[13px] text-ink-3">
+              Published for this stack&apos;s tools in the past year.
+              {versionsUnknown && " Tools without a version count in full, so not all of these affect you."}
+              {stack.alertsSince && ` Alerts for this stack start on ${formatDate(stack.alertsSince)}.`}
             </p>
-            {summary ? <ActivityStrip weeks={summary.weeks} className="h-14" /> : <div className="h-14" />}
-            <div className="mt-2 flex justify-between text-xs text-ink-3">
-              <span>A year ago</span>
-              <span>This week</span>
-            </div>
+            {summary ? <MonthChart months={summary.months} /> : <div className="h-46" />}
           </Panel>
 
           <AlertList title="Alerts" stacks={[stack]} notice={versionNotice} empty={empty}>

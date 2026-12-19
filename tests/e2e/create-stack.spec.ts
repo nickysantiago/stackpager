@@ -1,4 +1,4 @@
-import { MONGODB } from "./data";
+import { MONGODB, NODE, POSTGRES } from "./data";
 import { expect, open, reload, test, tile } from "./fixtures";
 
 test("creates a stack that is still there after a reload", async ({ page }) => {
@@ -43,6 +43,9 @@ test("creates a stack that is still there after a reload", async ({ page }) => {
   await expect(page.locator("main").getByRole("status")).toContainText(
     /4 tools.*you@example\.com, ops@example\.com, and sec@example\.com/s,
   );
+  await expect(page.locator("main").getByRole("status")).toContainText(
+    /Checkout <b>API<\/b> is ready.*the most recent vulnerabilities for your stack, from the last 7 days/s,
+  );
   await expect(page.getByText("Critical only")).toBeVisible();
   // The MongoDB alert is high, so a stack set to critical only leaves it out.
   await expect(page.getByText("Nothing needs your attention")).toBeVisible();
@@ -52,7 +55,7 @@ test("creates a stack that is still there after a reload", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: /Checkout/ })).toBeVisible();
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(page).toHaveURL("/stacks/checkout-b-api-b");
-  await expect(page.getByText("Stack created")).toHaveCount(0);
+  await expect(page.getByText("is ready")).toHaveCount(0);
 
   await open(page, "/stacks");
   await expect(page.locator("main ul > li h2").first()).toHaveText("Checkout <b>API</b>");
@@ -138,4 +141,53 @@ test("a stack named New doesn't clash with the create page", async ({ page }) =>
   await page.getByRole("button", { name: "Create stack" }).click();
   await expect(page).toHaveURL("/stacks/new-2?created=1");
   await expect(page.getByRole("heading", { level: 1, name: /^New/ })).toBeVisible();
+});
+
+test("a new stack starts with the last 7 days, and stays that way", async ({ page }) => {
+  const titles = page.locator("main li h3");
+  const heading = page.getByRole("heading", { level: 1 });
+  const create = async (name: string, versions: Record<string, string>) => {
+    await page.getByLabel("Stack name").fill(name);
+    for (const [tool, version] of Object.entries(versions)) await page.getByLabel(`${tool} version`).fill(version);
+    await page.getByRole("button", { name: "Continue" }).first().click();
+    await page.getByRole("button", { name: "Create stack" }).click();
+    await expect(page.getByText(`${name} is ready`)).toBeVisible();
+  };
+
+  // Both tools are affected, but PostgreSQL's alert is 20 days old.
+  await open(page, "/stacks/new?tools=nodejs,postgresql");
+  await create("Orders", { "Node.js": "24.22.3", PostgreSQL: "18.6" });
+  await expect(titles).toHaveText([NODE.title]);
+  await expect(page.getByRole("button", { name: "Open 1" })).toBeVisible();
+  await expect(heading).toContainText("Critical");
+  await open(page, "/stacks/new?tools=postgresql");
+  await create("Ledger", { PostgreSQL: "18.6" });
+  await expect(page.getByText("Nothing needs your attention")).toBeVisible();
+  await expect(heading).toContainText("All clear");
+  // The graph still has the whole year, and says why the list doesn't.
+  await expect(page.getByRole("img", { name: "1 vulnerability published in the last 12 months" })).toBeVisible();
+  await expect(page.getByText("Alerts for this stack start on")).toBeVisible();
+
+  // The same on a later visit, and after an edit.
+  await open(page, "/stacks/ledger/edit");
+  await page.getByLabel("Stack name").fill("Ledger 2");
+  await page.getByRole("button", { name: "Save changes" }).first().click();
+  await expect(heading).toContainText("Ledger 2");
+  await open(page, "/stacks/ledger");
+  await expect(page.getByText("Nothing needs your attention")).toBeVisible();
+  await expect(heading).toContainText("All clear");
+
+  // Stacks from before keep all of theirs.
+  await open(page, "/alerts?tool=nodejs,postgresql&type=vulnerability");
+  await expect(titles).toHaveText([NODE.title, POSTGRES.title]);
+  await expect(page.locator("main li").filter({ hasText: NODE.title })).toContainText(/Orders.*Storefront/);
+  await expect(page.locator("main li").filter({ hasText: POSTGRES.title })).not.toContainText(/Orders|Ledger/);
+
+  // The alert's own page tells the whole story.
+  await open(page, `/alerts/${POSTGRES.id}`);
+  const ledger = page.locator("main li").filter({ hasText: "Ledger 2" });
+  await expect(ledger).toContainText("Not alerted, because it's from before this stack's alerts start");
+  await expect(ledger).toContainText("Runs PostgreSQL 18.6, which is affected");
+  await expect(ledger.getByRole("button")).toHaveCount(0);
+  await expect(ledger.getByRole("link", { name: /Change|Edit/ })).toHaveCount(0);
 });

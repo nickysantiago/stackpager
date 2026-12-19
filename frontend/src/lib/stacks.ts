@@ -1,4 +1,5 @@
 import type { NewsKind, Severity } from "./alerts";
+import type { Rating } from "./filters";
 
 export type AlertRules = {
   emails: string[];
@@ -19,6 +20,8 @@ export type Stack = {
   paused: boolean;
   /** Alerts someone has marked as handled. */
   handled: string[];
+  /** Alerts from before this date are left out. Stacks from before this existed get all of them. */
+  alertsSince?: string;
 };
 
 /** "unrated" means open vulnerabilities that nobody has rated yet. */
@@ -34,13 +37,16 @@ export const defaultRules: AlertRules = {
   timing: "instant",
 };
 
+/** A new stack's alerts start this many days back. People usually know about anything older, and dealt with it. */
+export const NEW_STACK_DAYS = 7;
+
+export const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+
 /**
- * When watching a tool starts. The last month is included, so a new stack shows
- * what's recent without a year of alerts that were probably dealt with already.
+ * When watching a tool starts. The last month is included, so a stack shows
+ * what's recent without a year of alerts that may not even apply.
  */
-export function startDate() {
-  return new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
-}
+export const startDate = () => daysAgo(30);
 
 /** Keeps the start date of tools that were already there. */
 export function startDates(toolIds: string[], known: Record<string, string> = {}) {
@@ -101,7 +107,7 @@ export const sampleStacks: SavedStack[] = [
 ];
 
 /** What the API needs to find a stack's alerts. Names and email addresses stay in the browser. */
-export function toMatchInput({ id, toolIds, versions, since, rules, paused, handled }: Stack) {
+export function toMatchInput({ id, toolIds, versions, since, rules, paused, handled, alertsSince = "" }: Stack) {
   return {
     id,
     tools: toolIds.map((toolId) => ({ id: toolId, version: versions[toolId] ?? "", since: since[toolId] ?? "" })),
@@ -109,19 +115,18 @@ export function toMatchInput({ id, toolIds, versions, since, rules, paused, hand
     news: rules.news,
     paused,
     handled,
+    since: alertsSince,
   };
 }
 
-export type Week = {
-  /** First day, as an ISO date. */
-  start: string;
-  count: number;
-  worst: Severity | null;
-  /** The most severe ones. */
-  top: { title: string; severity: Severity | null }[];
+export type Month = {
+  /** Such as 2026-01. */
+  month: string;
+  /** How many vulnerabilities were published. */
+  severities: Record<Rating, number>;
 };
 
-export type StackSummary = { open: number; openVulnerabilities: number; worst: Severity | null; weeks: Week[] };
+export type StackSummary = { open: number; openVulnerabilities: number; worst: Severity | null; months: Month[] };
 
 /** News never changes a stack's status. Only open vulnerabilities do. Null while that's not known. */
 export function stackStatus(stack: Stack, summary: StackSummary | undefined): StackStatus | null {

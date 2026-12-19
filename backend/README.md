@@ -60,7 +60,7 @@ Everything is read-only JSON on port 4000. Stacks are sent along with each quest
 | `/tools` | What is watched for each tool |
 | `/status` | When each source last worked. `late` means it has missed three rounds. |
 | `/health` | Whether the API is running |
-| `POST /match/summary` | The status of each stack, its past year by week, and the latest open alerts |
+| `POST /match/summary` | The status of each stack, its vulnerabilities in each of the past 12 months, and the latest open alerts |
 | `POST /match/alerts` | The alerts of one or more stacks, filtered and sorted |
 | `POST /match/alert` | What one alert means for each stack, and why a stack isn't alerted |
 
@@ -90,7 +90,9 @@ curl http://localhost:4000/match/alerts -d '{
 }'
 ```
 
-A tool's `since` is the date that decides about alerts with an unknown answer. Next to `stacks`, all of these are optional:
+A tool's `since` is the date that decides about alerts with an unknown answer. A stack can have a `since` of its own, which leaves out everything from before that day, whatever the version. The app sets it to 7 days before the stack was created.
+
+Next to `stacks`, all of these are optional:
 
 | Field | Values |
 | --- | --- |

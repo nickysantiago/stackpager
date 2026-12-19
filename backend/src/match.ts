@@ -1,6 +1,6 @@
 import type { AffectedProduct } from "./advisory.ts";
 import type { Sql } from "./db.ts";
-import { daysAgo, HISTORY_DAYS } from "./store.ts";
+import { daysAgo } from "./store.ts";
 import { tools } from "./tools.ts";
 import { checkVersion, describeFix, type Answer } from "./versions.ts";
 
@@ -8,7 +8,8 @@ import { checkVersion, describeFix, type Answer } from "./versions.ts";
 
 export const SEVERITIES = ["critical", "high", "medium", "low"];
 const NEWS = ["end-of-life", "release", "incident"];
-export const WEEKS = (HISTORY_DAYS / 7) | 0;
+/** Alerts are kept for a year, which always covers this many calendar months. */
+const MONTHS = 12;
 
 export type StackInput = {
   id: string;
@@ -18,6 +19,8 @@ export type StackInput = {
   news: string[];
   paused: boolean;
   handled: Set<string>;
+  /** Alerts from before this day are left out, whatever the version. Can be empty. */
+  since: string;
 };
 
 type Alert = {
@@ -32,8 +35,8 @@ type Alert = {
   exploited: boolean;
 };
 
-/** Why a stack isn't alerted: one of its settings, a version that isn't affected, or an alert from before the tool was added. */
-export type Reason = "severity" | "unrated" | "news" | "version" | "old";
+/** Why a stack isn't alerted: one of its settings, a version that isn't affected, or an alert from before the stack or the tool was added. */
+export type Reason = "severity" | "unrated" | "news" | "version" | "before" | "old";
 
 export class InvalidInput extends Error {}
 
@@ -51,7 +54,7 @@ export function readStacks(input: unknown): StackInput[] {
   check(Array.isArray(input) && input.length <= 100, "stacks must be a list of up to 100");
   return (input as unknown[]).map((stack) => {
     if (!isRecord(stack)) throw new InvalidInput("each stack must be an object");
-    const { id, tools: picked, minSeverity, news, paused = false, handled = [] } = stack;
+    const { id, tools: picked, minSeverity, news, paused = false, handled = [], since: start = "" } = stack;
     check(typeof id === "string" && id.length <= 200, "a stack needs an id");
     check(SEVERITIES.includes(minSeverity as string), `minSeverity must be one of: ${SEVERITIES.join(", ")}`);
     check(Array.isArray(news) && news.every((kind) => NEWS.includes(kind)), `news can have: ${NEWS.join(", ")}`);
@@ -60,6 +63,7 @@ export function readStacks(input: unknown): StackInput[] {
       Array.isArray(handled) && handled.length <= 50_000 && handled.every((entry) => typeof entry === "string"),
       "handled must be a list of alert ids",
     );
+    if (!isDayOrEmpty(start)) throw new InvalidInput("since must be a date like 2026-01-31");
     check(Array.isArray(picked) && picked.length <= 200, "tools must be a list");
     return {
       id: id as string,
@@ -75,6 +79,7 @@ export function readStacks(input: unknown): StackInput[] {
       news: news as string[],
       paused: paused as boolean,
       handled: new Set(handled as string[]),
+      since: start,
     };
   });
 }
@@ -153,14 +158,14 @@ function blockedByRules(alert: Alert, { minSeverity, news }: StackInput): Reason
 
 type Match = { alert: Alert; toolIds: string[]; action: string; current: boolean };
 
-/** `current` is false for older alerts that may not apply. They only show up in the history by week. */
+/** `current` is false for alerts from before the stack, and older ones that may not apply. They only show up in the history by month. */
 async function matchStack(sql: Sql, data: Data, stack: StackInput): Promise<Match[]> {
   const matches = new Map<string, Match>();
   for (const { id: toolId, version, since } of stack.tools) {
     for (const [id, { answer, action }] of await getVerdicts(sql, data, toolId, version)) {
       const alert = data.alerts.get(id)!;
       if (answer === "no" || blockedByRules(alert, stack)) continue;
-      const current = answer === "yes" || alert.published >= since;
+      const current = alert.published >= stack.since && (answer === "yes" || alert.published >= since);
       const match = matches.get(id);
       if (!match) {
         matches.set(id, { alert, toolIds: [toolId], action, current });
@@ -175,25 +180,20 @@ async function matchStack(sql: Sql, data: Data, stack: StackInput): Promise<Matc
 
 const newestFirst = (a: { alert: Alert }, b: { alert: Alert }) =>
   b.alert.published.localeCompare(a.alert.published) || b.alert.id.localeCompare(a.alert.id);
-const rank = ({ severity }: Alert) => (severity ? SEVERITIES.indexOf(severity) : SEVERITIES.length);
 const worstOf = (alerts: Alert[]) =>
   SEVERITIES.find((severity) => alerts.some((alert) => alert.severity === severity)) ?? null;
 
-/** Vulnerabilities by the week they were published, oldest first. The last week ends today. */
-function groupByWeek(matches: Match[]) {
+/** Vulnerabilities by the calendar month they were published, oldest first. The last month is the current one. */
+function groupByMonth(matches: Match[]) {
+  const [year, thisMonth] = daysAgo(0).split("-").map(Number) as [number, number];
   const groups = Map.groupBy(
     matches.filter(({ alert }) => alert.kind === "vulnerability"),
-    ({ alert }) => Math.floor((Date.parse(daysAgo(0)) - Date.parse(alert.published)) / (7 * 86_400_000)),
+    ({ alert }) => alert.published.slice(0, 7),
   );
-  return Array.from({ length: WEEKS }, (_, index) => {
-    const ago = WEEKS - 1 - index;
-    const alerts = (groups.get(ago) ?? []).map(({ alert }) => alert).sort((a, b) => rank(a) - rank(b));
-    return {
-      start: daysAgo(ago * 7 + 6),
-      count: alerts.length,
-      worst: worstOf(alerts),
-      top: alerts.slice(0, 3).map(({ title, severity }) => ({ title, severity })),
-    };
+  return Array.from({ length: MONTHS }, (_, index) => {
+    const month = new Date(Date.UTC(year, thisMonth - MONTHS + index)).toISOString().slice(0, 7);
+    const alerts = groups.get(month) ?? [];
+    return { month, severities: countBy(alerts, RATINGS, ({ alert }) => [alert.severity ?? "unrated"]) };
   });
 }
 
@@ -246,7 +246,7 @@ export async function summarize(sql: Sql, stacks: StackInput[]) {
       open: open.length,
       openVulnerabilities: vulnerabilities.length,
       worst: worstOf(vulnerabilities),
-      weeks: groupByWeek(matches),
+      months: groupByMonth(matches),
     };
   }
   const latest = (
@@ -314,7 +314,7 @@ export function readQuery(input: Record<string, unknown>): Query {
 }
 
 /** How many alerts there are of each value, with a zero for the ones that don't occur. */
-function countBy(items: Item[], values: string[], valuesOf: (item: Item) => (string | null)[]) {
+function countBy<T>(items: T[], values: string[], valuesOf: (item: T) => (string | null)[]) {
   const counts = Object.fromEntries(values.map((value) => [value, 0]));
   for (const item of items) for (const value of valuesOf(item)) if (value) counts[value]!++;
   return counts;
@@ -362,7 +362,12 @@ export async function explainAlert(sql: Sql, stacks: StackInput[], id: string) {
       const reason =
         answer === "no"
           ? "version"
-          : (blockedByRules(alert, stack) ?? (answer === "unknown" && alert.published < since ? "old" : null));
+          : (blockedByRules(alert, stack) ??
+            (alert.published < stack.since
+              ? "before"
+              : answer === "unknown" && alert.published < since
+                ? "old"
+                : null));
       used.push({ id: toolId, version, answer, action, reason });
     }
     if (used.length > 0)
