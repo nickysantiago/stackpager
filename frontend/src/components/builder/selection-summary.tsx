@@ -1,7 +1,7 @@
-import { ArrowRight, X } from "lucide-react";
+import { X } from "lucide-react";
+import type { ReactNode } from "react";
 import { categories, type Tool } from "@/lib/catalog";
 import { Panel } from "../app/panel";
-import { buttonClass } from "../button";
 import { ToolIcon } from "../tool-icon";
 
 type Props = {
@@ -9,10 +9,11 @@ type Props = {
   showError: boolean;
   onRemove: (id: string) => void;
   onClear: () => void;
-  onContinue: () => void;
+  /** Buttons under the list. */
+  children: ReactNode;
 };
 
-export function SelectionSummary({ tools, showError, onRemove, onClear, onContinue }: Props) {
+export function SelectionSummary({ tools, showError, onRemove, onClear, children }: Props) {
   return (
     <Panel className="flex max-h-[calc(100dvh-3rem)] flex-col">
       <div className="flex items-center justify-between px-5 pt-5">
@@ -61,13 +62,10 @@ export function SelectionSummary({ tools, showError, onRemove, onClear, onContin
       </div>
 
       <div className="border-t border-line p-5">
-        <button type="button" className={buttonClass("primary", "md", "w-full")} onClick={onContinue}>
-          Continue
-          <ArrowRight className="size-4" aria-hidden="true" />
-        </button>
+        <div className="grid gap-2">{children}</div>
         {showError && (
           <p role="alert" className="mt-3 text-center text-[13px] text-critical">
-            Pick at least one tool to continue.
+            Pick at least one tool.
           </p>
         )}
       </div>

@@ -33,6 +33,7 @@ const timingOptions: { value: AlertRules["timing"]; label: string; hint: string 
   { value: "daily", label: "Once a day", hint: "One email with everything new" },
 ];
 
+const NO_EMAIL = "Add at least one email address.";
 const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -85,19 +86,27 @@ function Choice({
 type Props = {
   rules: AlertRules;
   onRulesChange: (rules: AlertRules) => void;
-  onBack: () => void;
-  onCreate: (rules: AlertRules) => void;
+  /** Opens the form with the missing address already pointed out. */
+  emailMissing?: boolean;
+  submitLabel: string;
+  onSubmit: (rules: AlertRules) => void;
+  secondaryAction: ReactNode;
 };
 
-export function AlertSettings({ rules, onRulesChange, onBack, onCreate }: Props) {
+export function AlertSettings({ rules, onRulesChange, emailMissing = false, submitLabel, onSubmit, secondaryAction }: Props) {
   const id = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
-  const [emailError, setEmailError] = useState("");
+  const [emailError, setEmailError] = useState(emailMissing ? NO_EMAIL : "");
 
   // Moving between steps replaces the form, so put focus where the new one starts.
-  useEffect(() => headingRef.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    if (emailMissing) emailRef.current?.focus();
+    else headingRef.current?.focus({ preventScroll: true });
+    // Only when the form opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** Folds the typed address into the list. Returns null if it isn't valid. */
   function commitDraft(): string[] | null {
@@ -121,11 +130,11 @@ export function AlertSettings({ rules, onRulesChange, onBack, onCreate }: Props)
       return;
     }
     if (emails.length === 0) {
-      setEmailError("Add at least one email address.");
+      setEmailError(NO_EMAIL);
       emailRef.current?.focus();
       return;
     }
-    onCreate({ ...rules, emails });
+    onSubmit({ ...rules, emails });
   }
 
   return (
@@ -264,11 +273,9 @@ export function AlertSettings({ rules, onRulesChange, onBack, onCreate }: Props)
       </Panel>
 
       <div className="mt-6 flex justify-between gap-3">
-        <button type="button" className={buttonClass("ghost")} onClick={onBack}>
-          Back
-        </button>
+        {secondaryAction}
         <button type="submit" className={buttonClass()}>
-          Create stack
+          {submitLabel}
         </button>
       </div>
     </form>

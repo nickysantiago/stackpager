@@ -50,7 +50,13 @@ export function useStacks(): Stack[] | null {
   return useSyncExternalStore(subscribe, load, () => null);
 }
 
-export function createStack(input: Pick<Stack, "name" | "toolIds" | "rules">): Stack {
+/** The parts of a stack people fill in themselves. */
+export type StackInput = Pick<Stack, "name" | "toolIds" | "rules">;
+
+/** Ids that would collide with a page under /stacks. */
+const reservedIds = ["new"];
+
+export function createStack(input: StackInput): Stack {
   const stacks = load();
   const base =
     input.name
@@ -58,11 +64,18 @@ export function createStack(input: Pick<Stack, "name" | "toolIds" | "rules">): S
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "") || "stack";
   let id = base;
-  for (let n = 2; stacks.some((stack) => stack.id === id); n++) id = `${base}-${n}`;
+  const taken = (candidate: string) =>
+    reservedIds.includes(candidate) || stacks.some((stack) => stack.id === candidate);
+  for (let n = 2; taken(id); n++) id = `${base}-${n}`;
 
   const stack: Stack = { ...input, id, paused: false, handled: [] };
   save([stack, ...stacks]);
   return stack;
+}
+
+/** Keeps the id, so links to the stack survive a rename. */
+export function updateStack(id: string, input: StackInput) {
+  save(load().map((stack) => (stack.id === id ? { ...stack, ...input } : stack)));
 }
 
 export function setPaused(id: string, paused: boolean) {

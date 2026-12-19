@@ -48,7 +48,7 @@ export function AppNav() {
         <nav aria-label="Your stacks" className="hidden min-h-0 flex-1 flex-col gap-1 overflow-y-auto lg:flex">
           <p className="px-2.5 pb-1 text-[13px] text-ink-3">Your stacks</p>
           {stacks.map((stack) => {
-            const active = pathname === `/stacks/${stack.id}`;
+            const active = pathname === `/stacks/${stack.id}` || pathname === `/stacks/${stack.id}/edit`;
             return (
               <Link
                 key={stack.id}

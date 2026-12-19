@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleCheck, Mail, Pause, Play, Trash2, X } from "lucide-react";
+import { Check, CircleCheck, Mail, Pause, Pencil, Play, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -14,6 +14,7 @@ import { buttonClass } from "../button";
 import { StatusDot, statusStyles } from "../status";
 import { ToolIcon } from "../tool-icon";
 import { LoadingPanel, PageHeader, Panel } from "./panel";
+import { StackNotFound } from "./stack-not-found";
 
 const WEEKS = 52;
 
@@ -64,15 +65,18 @@ function DeleteButton({ stack }: { stack: Stack }) {
   );
 }
 
-function CreatedNotice({ stack, onDismiss }: { stack: Stack; onDismiss: () => void }) {
+type Notice = "created" | "saved";
+
+function SavedNotice({ notice, stack, onDismiss }: { notice: Notice; stack: Stack; onDismiss: () => void }) {
   return (
     <div role="status" className="flex items-start gap-3 rounded-xl border border-clear/30 bg-clear/8 px-5 py-4">
       <CircleCheck className="mt-0.5 size-5 shrink-0 text-clear" aria-hidden="true" />
       <div className="min-w-0 flex-1 text-sm">
-        <p className="font-medium">Stack created</p>
+        <p className="font-medium">{notice === "created" ? "Stack created" : "Changes saved"}</p>
         <p className="mt-0.5 break-words text-ink-2">
-          Alerts for {stack.toolIds.length} {stack.toolIds.length === 1 ? "tool" : "tools"} will go to{" "}
-          {listNames(stack.rules.emails)}.
+          {stack.paused
+            ? "This stack is still paused, so it won't send alerts until you resume it."
+            : `Alerts for ${stack.toolIds.length} ${stack.toolIds.length === 1 ? "tool" : "tools"} will go to ${listNames(stack.rules.emails)}.`}
         </p>
       </div>
       <button type="button" aria-label="Dismiss" className="text-ink-3 hover:text-ink" onClick={onDismiss}>
@@ -82,7 +86,7 @@ function CreatedNotice({ stack, onDismiss }: { stack: Stack; onDismiss: () => vo
   );
 }
 
-export function StackDetail({ id, justCreated }: { id: string; justCreated: boolean }) {
+export function StackDetail({ id, notice }: { id: string; notice?: Notice }) {
   const stacks = useStacks();
   const router = useRouter();
   const [showHandled, setShowHandled] = useState(false);
@@ -90,28 +94,23 @@ export function StackDetail({ id, justCreated }: { id: string; justCreated: bool
   if (!stacks) return <LoadingPanel />;
 
   const stack = stacks.find((entry) => entry.id === id);
-  if (!stack) {
-    return (
-      <Panel className="flex flex-col items-center px-6 py-20 text-center">
-        <h1 className="text-lg font-medium">This stack doesn&apos;t exist</h1>
-        <p className="mt-2 mb-6 text-sm text-ink-2">It may have been deleted.</p>
-        <Link href="/stacks" className={buttonClass("secondary")}>
-          Back to stacks
-        </Link>
-      </Panel>
-    );
-  }
+  if (!stack) return <StackNotFound />;
 
   const status = stackStatus(stack);
   const { all, open } = stackAlerts(stack);
   const handledCount = all.length - open.length;
   const visible = showHandled ? all : open;
   const { rules } = stack;
+  const editHref = `/stacks/${stack.id}/edit`;
 
   return (
     <div className="space-y-6">
-      {justCreated && (
-        <CreatedNotice stack={stack} onDismiss={() => router.replace(`/stacks/${stack.id}`, { scroll: false })} />
+      {notice && (
+        <SavedNotice
+          notice={notice}
+          stack={stack}
+          onDismiss={() => router.replace(`/stacks/${stack.id}`, { scroll: false })}
+        />
       )}
 
       <PageHeader
@@ -125,6 +124,10 @@ export function StackDetail({ id, justCreated }: { id: string; justCreated: bool
           </span>
         }
       >
+        <Link href={editHref} className={buttonClass("secondary", "sm")}>
+          <Pencil className="size-4" aria-hidden="true" />
+          Edit
+        </Link>
         <button
           type="button"
           className={buttonClass("secondary", "sm")}
@@ -197,9 +200,14 @@ export function StackDetail({ id, justCreated }: { id: string; justCreated: bool
 
         <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-1">
           <Panel className="p-5">
-            <h2 className="text-sm font-medium">
-              Tools <span className="text-ink-3 tabular-nums">{stack.toolIds.length}</span>
-            </h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-medium">
+                Tools <span className="text-ink-3 tabular-nums">{stack.toolIds.length}</span>
+              </h2>
+              <Link href={editHref} aria-label="Edit tools" className="text-[13px] text-ink-2 hover:text-ink">
+                Edit
+              </Link>
+            </div>
             <dl className="mt-4 space-y-4">
               {categories.map((category) => {
                 const tools = category.tools.filter((tool) => stack.toolIds.includes(tool.id));
@@ -220,7 +228,16 @@ export function StackDetail({ id, justCreated }: { id: string; justCreated: bool
           </Panel>
 
           <Panel className="p-5 text-sm">
-            <h2 className="font-medium">Alert settings</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="font-medium">Alert settings</h2>
+              <Link
+                href={`${editHref}?step=alerts`}
+                aria-label="Edit alert settings"
+                className="text-[13px] text-ink-2 hover:text-ink"
+              >
+                Edit
+              </Link>
+            </div>
             <dl className="mt-4 space-y-4">
               <div>
                 <dt className="text-[13px] text-ink-3">Email</dt>

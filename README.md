@@ -52,6 +52,6 @@ Paths are relative to `frontend/src/`.
 | `lib/alerts.ts` | Sample alerts. Replace with API data. |
 | `lib/stacks.ts` | Sample stacks, default alert settings and alert matching |
 | `lib/stack-store.ts` | Saves stacks in the browser. Replace with API calls. |
-| `components/builder/` | The Create Stack flow |
+| `components/builder/` | The form for creating and editing a stack |
 | `components/theme-toggle.tsx` | The dark and light mode switch |
 | `app/globals.css` | Colors for both themes, fonts and animations |
