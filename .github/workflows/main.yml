@@ -11,18 +11,8 @@ permissions:
   contents: read
 
 jobs:
-  install:
+  build:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - directory: frontend
-          - directory: backend
-          - directory: collector
-    defaults:
-      run:
-        working-directory: ${{ matrix.directory }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -30,35 +20,33 @@ jobs:
       - name: Set up Node.js and npm cache
         uses: actions/setup-node@v7
         with:
-          node-version: "24" # same as frontend/Dockerfile
+          node-version: "24" # same as the Dockerfiles
           cache: "npm"
-          cache-dependency-path: ${{ matrix.directory }}/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+            collector/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
+      # Like stage('Install') { parallel { ... } }
+      - parallel:
+          - name: Install frontend
+            working-directory: frontend
+            run: npm ci
+          - name: Install backend
+            working-directory: backend
+            run: npm ci
+          - name: Install collector
+            working-directory: collector
+            run: npm ci
 
-  lint:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - directory: frontend
-          - directory: backend
-          - directory: collector
-    defaults:
-      run:
-        working-directory: ${{ matrix.directory }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Node.js and npm cache
-        uses: actions/setup-node@v7
-        with:
-          node-version: "24" # same as frontend/Dockerfile
-          cache: "npm"
-          cache-dependency-path: ${{ matrix.directory }}/package-lock.json
-
-      - name: Install dependencies
-        run: npm run lint --if-present
+      # Like stage('Lint') { parallel { ... } }
+      - parallel:
+          - name: Lint frontend
+            working-directory: frontend
+            run: npm run lint --if-present
+          - name: Lint backend
+            working-directory: backend
+            run: npm run lint --if-present
+          - name: Lint collector
+            working-directory: collector
+            run: npm run lint --if-present
