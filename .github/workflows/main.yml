@@ -80,3 +80,14 @@ jobs:
           - name: Lint collector
             working-directory: collector
             run: npm run lint --if-present
+
+      - parallel:
+          - name: Build frontend
+            working-directory: frontend
+            run: npm run build
+          - name: Type check backend
+            working-directory: backend
+            run: npm run typecheck
+          - name: Type check collector
+            working-directory: collector
+            run: npm run typecheck
