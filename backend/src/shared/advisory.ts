@@ -1,4 +1,6 @@
 export type Severity = "critical" | "high" | "medium" | "low";
+/** From worst to least. */
+export const SEVERITIES: string[] = ["critical", "high", "medium", "low"] satisfies Severity[];
 
 /**
  * A stretch of versions. `from` and `through` are included, `after` and `before`

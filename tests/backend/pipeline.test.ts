@@ -233,6 +233,111 @@ test("a failing source is recorded, retried sooner, and keeps its data", async (
   assert.equal(await isDue(sql, source("releases"), in16Minutes), true);
 });
 
+const dataVersion = async () => (await sql`select version from data_version`)[0].version as number;
+/** Runs a source on what it now finds, and returns whether the data version went up. */
+async function changes(name: string, answer: (url: URL) => Answer) {
+  const before = await dataVersion();
+  fakeInternet(answer);
+  assert.equal(await run(name), true, name);
+  const after = await dataVersion();
+  assert.ok(after >= before);
+  return after > before;
+}
+
+test("the data version goes up when a vulnerability changes, and only then", async () => {
+  const first = cveRecord("CVE-2026-1", { title: "First", affected: [postgres()] });
+  const unrelated = cveRecord("CVE-2026-2", { affected: [{ vendor: "nobody", product: "nothing" }] });
+  // Each round is a newer release, or its changes wouldn't be read.
+  let round = 0;
+  const next = async (...records: object[]) => {
+    const requests: string[] = [];
+    const files = cveList([], records, `${today}T02:30:${String(++round).padStart(2, "0")}Z`);
+    const changed = await changes("cve", (url) => (requests.push(url.pathname), files(url)));
+    assert.ok(requests.includes(`/${changesName}`));
+    return changed;
+  };
+  assert.equal(await changes("cve", cveList([first], [])), true, "new");
+  assert.equal(await next(first), false, "the same again");
+  assert.equal(await next(unrelated), false, "not about any tool");
+  const edited = cveRecord("CVE-2026-1", { title: "First, edited", affected: [postgres()] });
+  assert.equal(await next(edited), true, "another title");
+  const fixed = [{ version: "18", lessThan: "18.5", status: "affected", versionType: "rpm" }];
+  const moved = cveRecord("CVE-2026-1", { title: "First, edited", affected: [postgres(fixed)] });
+  assert.equal(await next(moved), true, "only other versions");
+  const redis = { vendor: "redis", product: "redis", versions: [] };
+  assert.equal(
+    await next(cveRecord("CVE-2026-1", { title: "First, edited", affected: [redis] })),
+    true,
+    "another tool",
+  );
+  assert.deepEqual(
+    (await get("/alerts/cve-2026-1")).body.tools.map(({ id }: any) => id),
+    ["redis"],
+  );
+  assert.equal(await next(cveRecord("CVE-2026-1", {}, { state: "REJECTED" })), true, "gone");
+  assert.equal(await next(cveRecord("CVE-2026-1", {}, { state: "REJECTED" })), false, "still gone");
+});
+
+test("the data version goes up with exploit data and release news", async () => {
+  const catalog =
+    (...entries: [cve: string, ransomware: string][]) =>
+    () => ({
+      vulnerabilities: entries.map(([cveID, knownRansomwareCampaignUse]) => ({
+        cveID,
+        dateAdded: today,
+        knownRansomwareCampaignUse,
+      })),
+    });
+  assert.equal(await changes("exploited", catalog(["CVE-2026-1", "Unknown"], ["CVE-2026-2", "Unknown"])), true);
+  assert.equal(await changes("exploited", catalog(["CVE-2026-2", "Unknown"], ["CVE-2026-1", "Unknown"])), false);
+  assert.equal(await changes("exploited", catalog(["CVE-2026-1", "Known"], ["CVE-2026-2", "Unknown"])), true);
+  assert.equal(await changes("exploited", catalog(["CVE-2026-1", "Known"])), true);
+  assert.deepEqual(
+    (await sql`select * from exploited`).map((row) => ({ ...row })),
+    [{ cve: "CVE-2026-1", added: today, ransomware: true }],
+  );
+
+  const scores = (day: string) => () =>
+    gzipSync(`#model_version:v1,score_date:${day}T00:00:00Z\ncve,epss,percentile\nCVE-2026-1,0.5,0.99\n`);
+  assert.equal(await changes("epss", scores(daysAgo(1))), true);
+  assert.equal(await changes("epss", scores(daysAgo(1))), false);
+  assert.equal(await changes("epss", scores(today)), true);
+
+  const lines = (supportEnds: string) => () => ({
+    result: Object.values(tools)
+      .flatMap(({ endoflife }) => endoflife ?? [])
+      .map((name) => ({
+        name,
+        label: name,
+        links: { html: `https://endoflife.date/${name}` },
+        releases:
+          name === "postgresql"
+            ? [{ name: "1", label: "1", releaseDate: daysAgo(10), eolFrom: supportEnds, latest: null }]
+            : [],
+      })),
+  });
+  assert.equal(await changes("releases", lines(daysAgo(1))), true);
+  assert.equal(await changes("releases", lines(daysAgo(1))), false);
+  assert.equal(await changes("releases", lines(daysAgo(-9))), true, "support goes on after all");
+  assert.equal((await get("/alerts?kind=end-of-life")).body.total, 0);
+});
+
+test("a run that fails halfway still counts for what it changed", async () => {
+  const before = await dataVersion();
+  const files = cveList([cveRecord("CVE-2026-1", { affected: [postgres()] })], []);
+  fakeInternet((url) => (url.pathname === `/${changesName}` ? undefined : files(url)));
+  assert.equal(await run("cve"), false);
+  assert.equal((await get("/alerts")).body.total, 1);
+  assert.ok((await dataVersion()) > before);
+});
+
+test("an alert is never saved without raising the data version", async () => {
+  await sql`alter table data_version add check (version < 2)`;
+  fakeInternet(cveList([cveRecord("CVE-2026-1", { affected: [postgres()] })], []));
+  assert.equal(await run("cve"), false);
+  assert.equal((await get("/alerts")).body.total, 0);
+});
+
 test("a run that was interrupted is due again right away", async () => {
   const stuck = { ...source("cve"), run: () => new Promise(() => {}) };
   void runSource(sql, stuck);

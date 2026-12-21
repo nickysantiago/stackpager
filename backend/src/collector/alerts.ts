@@ -1,10 +1,10 @@
 import type { Advisory, AffectedProduct, Link } from "../shared/advisory.ts";
 import { cleanLinks, isKnown } from "../shared/advisory.ts";
 import { daysAgo } from "../shared/dates.ts";
-import type { Sql } from "../shared/db.ts";
+import type { Queryable, Sql } from "../shared/db.ts";
 import { toolVersions } from "../shared/tools.ts";
 import type { ReleaseLine } from "./sources/endoflife.ts";
-import { HISTORY_DAYS, toJson } from "./store.ts";
+import { HISTORY_DAYS, raiseDataVersion, toJson } from "./store.ts";
 
 type AlertRow = {
   id: string;
@@ -156,24 +156,35 @@ export function releaseAlerts(lines: ReleaseLine[], today = daysAgo(0)): BuiltAl
   });
 }
 
-async function saveAlerts(sql: Sql, built: BuiltAlert[]) {
-  if (built.length === 0) return;
-  const ids = built.map(({ alert }) => alert.id);
-  await sql.begin(async (tx) => {
-    // created_at is left out, so it keeps the time we first had the alert.
-    await tx`
-      insert into alerts (id, kind, title, description, cve, severity, cvss_score, cvss_vector, weakness, publisher, published, links, updated_at)
-      select id, kind, title, description, cve, severity, cvss_score, cvss_vector, weakness, publisher, published, links, updated_at
-      from jsonb_populate_recordset(null::alerts, ${toJson(built.map(({ alert }) => alert))}::text::jsonb)
-      on conflict (id) do update set
-        kind = excluded.kind, title = excluded.title, description = excluded.description, cve = excluded.cve,
-        severity = excluded.severity, cvss_score = excluded.cvss_score, cvss_vector = excluded.cvss_vector,
-        weakness = excluded.weakness, publisher = excluded.publisher, published = excluded.published,
-        links = excluded.links, updated_at = excluded.updated_at`;
-    await tx`delete from alert_tools where alert_id in ${tx(ids)}`;
-    const links = built.flatMap(({ alert, tools }) => tools.map((tool) => ({ alert_id: alert.id, ...tool })));
-    await tx`insert into alert_tools select * from jsonb_populate_recordset(null::alert_tools, ${toJson(links)}::text::jsonb)`;
-  });
+/**
+ * Saves alerts and the tools they're about, and returns how many rows changed.
+ * Sources often repeat what we already have, which doesn't count.
+ */
+async function saveAlerts(tx: Queryable, built: BuiltAlert[]): Promise<number> {
+  if (built.length === 0) return 0;
+  // created_at is left out, so it keeps the time we first had the alert.
+  const alerts = await tx`
+    insert into alerts (id, kind, title, description, cve, severity, cvss_score, cvss_vector, weakness, publisher, published, links, updated_at)
+    select id, kind, title, description, cve, severity, cvss_score, cvss_vector, weakness, publisher, published, links, updated_at
+    from jsonb_populate_recordset(null::alerts, ${toJson(built.map(({ alert }) => alert))}::text::jsonb)
+    on conflict (id) do update set
+      kind = excluded.kind, title = excluded.title, description = excluded.description, cve = excluded.cve,
+      severity = excluded.severity, cvss_score = excluded.cvss_score, cvss_vector = excluded.cvss_vector,
+      weakness = excluded.weakness, publisher = excluded.publisher, published = excluded.published,
+      links = excluded.links, updated_at = excluded.updated_at
+    where (alerts.kind, alerts.title, alerts.description, alerts.cve, alerts.severity, alerts.cvss_score, alerts.cvss_vector,
+        alerts.weakness, alerts.publisher, alerts.published, alerts.links, alerts.updated_at)
+      is distinct from (excluded.kind, excluded.title, excluded.description, excluded.cve, excluded.severity, excluded.cvss_score,
+        excluded.cvss_vector, excluded.weakness, excluded.publisher, excluded.published, excluded.links, excluded.updated_at)`;
+  const links = toJson(built.flatMap(({ alert, tools }) => tools.map((tool) => ({ alert_id: alert.id, ...tool }))));
+  const removed = await tx`
+    delete from alert_tools where alert_id in ${tx(built.map(({ alert }) => alert.id))} and (alert_id, tool_id) not in
+      (select alert_id, tool_id from jsonb_populate_recordset(null::alert_tools, ${links}::text::jsonb))`;
+  const linked = await tx`
+    insert into alert_tools select * from jsonb_populate_recordset(null::alert_tools, ${links}::text::jsonb)
+    on conflict (alert_id, tool_id) do update set affected = excluded.affected
+    where alert_tools.affected is distinct from excluded.affected`;
+  return alerts.count + removed.count + linked.count;
 }
 
 /** Rebuilds the alerts for these CVE or advisory ids, removing any that no source backs any more. */
@@ -186,22 +197,27 @@ export async function rebuildVulnerabilities(sql: Sql, keys: string[]) {
         weakness, publisher, published, updated, links, affected, coalesce(cve, id) as key
       from advisories where coalesce(cve, id) in ${sql(batch)}`;
     const groups = Map.groupBy(rows, (row) => row.key as string);
-    await saveAlerts(
-      sql,
-      [...groups.values()].map((group) => mergeAdvisories(group as unknown as Advisory[])),
-    );
+    const built = [...groups.values()].map((group) => mergeAdvisories(group as unknown as Advisory[]));
     const gone = batch.filter((key) => !groups.has(key)).map((key) => key.toLowerCase());
-    if (gone.length > 0) await sql`delete from alerts where kind = 'vulnerability' and id in ${sql(gone)}`;
+    await sql.begin(async (tx) => {
+      let changes = await saveAlerts(tx, built);
+      if (gone.length > 0)
+        changes += (await tx`delete from alerts where kind = 'vulnerability' and id in ${tx(gone)}`).count;
+      if (changes > 0) await raiseDataVersion(tx);
+    });
   }
 }
 
 export async function rebuildReleaseNews(sql: Sql) {
   const lines = await sql<ReleaseLine[]>`select * from release_lines`;
   const built = releaseAlerts(lines);
-  await saveAlerts(sql, built);
-  // Older releases stay. Only news about a date that has since changed goes.
   const ids = built.map(({ alert }) => alert.id);
-  await sql`
-    delete from alerts where (kind = 'end-of-life' or kind = 'release' and published >= ${daysAgo(HISTORY_DAYS)})
-      and id <> all(${ids})`;
+  await sql.begin(async (tx) => {
+    const saved = await saveAlerts(tx, built);
+    // Older releases stay. Only news about a date that has since changed goes.
+    const removed = await tx`
+      delete from alerts where (kind = 'end-of-life' or kind = 'release' and published >= ${daysAgo(HISTORY_DAYS)})
+        and id <> all(${ids})`;
+    if (saved + removed.count > 0) await raiseDataVersion(tx);
+  });
 }

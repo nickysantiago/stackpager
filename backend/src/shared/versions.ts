@@ -1,5 +1,5 @@
-import { isKnown, type AffectedProduct, type VersionRange } from "../shared/advisory.ts";
-import { toolVersions, type NumberedVersions } from "../shared/tools.ts";
+import { isKnown, type AffectedProduct, type VersionRange } from "./advisory.ts";
+import { toolVersions, type NumberedVersions } from "./tools.ts";
 
 /**
  * Whether a version is affected. "unknown" is an answer of its own: hiding an
@@ -318,4 +318,11 @@ export function describeFix(toolId: string, version: string, products: Product[]
     return `If you use ${name}, ${upgrade ? `upgrade it to ${upgrade}` : "check the advisory, because no fixed version is listed yet"}`;
   }
   return upgrade ? `Upgrade ${name} to ${upgrade}` : NO_FIX;
+}
+
+/** What to do about any kind of alert, in a few words. */
+export function describeAction(kind: string, toolId: string, version: string, products: Product[]) {
+  if (kind === "end-of-life") return "Move to a supported version";
+  if (kind === "release") return "Read the release notes before upgrading";
+  return describeFix(toolId, version, products);
 }

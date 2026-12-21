@@ -1,5 +1,5 @@
 import type { Advisory } from "../shared/advisory.ts";
-import type { Sql } from "../shared/db.ts";
+import type { Queryable, Sql } from "../shared/db.ts";
 
 /** How far back the first load goes. Anything collected after that is kept. */
 export const HISTORY_DAYS = 365;
@@ -10,6 +10,15 @@ export const HISTORY_DAYS = 365;
  */
 export function toJson(rows: object[]) {
   return JSON.stringify(rows, (_, value) => (typeof value === "string" ? value.replaceAll("\0", "") : value));
+}
+
+/**
+ * Call this in the same transaction as any change to what an alert shows. Then
+ * nobody can see the new number with the old alerts, and a run that stops
+ * halfway still counts for what it did change.
+ */
+export async function raiseDataVersion(tx: Queryable) {
+  await tx`update data_version set version = version + 1`;
 }
 
 /** What an advisory is about: its CVE, or its own id if it has none. */

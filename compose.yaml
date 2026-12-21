@@ -1,5 +1,5 @@
-# The API and the collector share one image, started differently. Their code is in
-# backend/src/api and backend/src/collector.
+# The API, the collector and the collector's own API share one image, started
+# differently. Their code is in backend/src/api and backend/src/collector.
 x-backend: &backend
   build:
     context: ./backend
@@ -45,6 +45,12 @@ services:
       <<: *backend-environment
       # Optional. Raises GitHub's limit from 60 to 5,000 requests an hour.
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+
+  # Answers questions about what the collector found, without changing anything.
+  # Nothing uses it yet: the API still reads the database itself. Not published.
+  collector-api:
+    <<: *backend
+    command: ["node", "src/collector/api.ts"]
 
   # Not published, so other machines can't reach it.
   database:

@@ -6,6 +6,7 @@
   "scripts": {
     "api": "node src/api/api.ts",
     "collector": "node src/collector/collector.ts",
+    "collector-api": "node src/collector/api.ts",
     "collect": "node src/collector/collect.ts",
     "typecheck": "tsc --noEmit"
   },

@@ -1,12 +1,12 @@
-import type { AffectedProduct } from "../shared/advisory.ts";
+import { SEVERITIES } from "../shared/advisory.ts";
 import type { Sql } from "../shared/db.ts";
 import { daysAgo } from "../shared/dates.ts";
+import { InvalidInput } from "../shared/input.ts";
 import { tools } from "../shared/tools.ts";
-import { checkVersion, describeFix, type Answer } from "./versions.ts";
+import { checkVersion, describeAction, type Answer } from "../shared/versions.ts";
 
 // Decides which alerts a stack gets. Emails will use the same rules.
 
-export const SEVERITIES = ["critical", "high", "medium", "low"];
 const NEWS = ["end-of-life", "release", "incident"];
 /** Alerts are kept for a year, which always covers this many calendar months. */
 const MONTHS = 12;
@@ -37,8 +37,6 @@ type Alert = {
 
 /** Why a stack isn't alerted: one of its settings, a version that isn't affected, or an alert from before the stack or the tool was added. */
 export type Reason = "severity" | "unrated" | "news" | "version" | "before" | "old";
-
-export class InvalidInput extends Error {}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -106,17 +104,6 @@ async function getData(sql: Sql): Promise<Data> {
   })();
   cache.set(sql, loading);
   return loading;
-}
-
-export function describeAction(
-  kind: string,
-  toolId: string,
-  version: string,
-  products: Omit<AffectedProduct, "toolId">[],
-) {
-  if (kind === "end-of-life") return "Move to a supported version";
-  if (kind === "release") return "Read the release notes before upgrading";
-  return describeFix(toolId, version, products);
 }
 
 /** The answer for each of a tool's alerts. Comparing versions for thousands of alerts takes a moment, so it's kept too. */

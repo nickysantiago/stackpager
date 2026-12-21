@@ -6,16 +6,18 @@ Everyone's stacks are checked against the same collected data, so the number of 
 
 ## Layout
 
-The API and the collector run in separate containers. They share one image, because they use the same tools and the same database tables.
+The app's API, the collector and the collector's own API run in separate containers. They share one image, because they use the same tools and the same database tables.
 
 | Folder | What's in it |
 | --- | --- |
 | [`src/api`](src/api) | Answers the app's questions. Starts with `api.ts`. |
-| [`src/collector`](src/collector) | Reads the sources and saves alerts. Starts with `collector.ts`. |
-| [`src/shared`](src/shared) | What both need: the list of tools, the sources' names and schedules, and the database connection |
-| [`migrations`](migrations) | The database tables. Whichever container starts first creates them. |
+| [`src/collector`](src/collector) | Reads the sources and saves alerts. Starts with `collector.ts`. The [collector's API](#the-collectors-api) starts with `api.ts`. |
+| [`src/shared`](src/shared) | What both folders need: the list of tools, comparing versions, the sources' names and schedules, and the database |
+| [`migrations`](migrations) | The database tables. `api` or `collector` creates them, whichever starts first, and `collector-api` waits for that. |
 
-The API and the collector never import from each other, and a test checks that. Code that both need goes in `shared`.
+The `api` and `collector` folders never import from each other, and a test checks that. Code that both need goes in `shared`.
+
+The plan is that the app's API stops reading the database, and asks the collector's API instead. For now it still reads the database, and nothing uses the collector's API yet.
 
 ## Sources
 
@@ -48,7 +50,7 @@ When a source doesn't say which versions are affected, or says it in a way the c
 
 ## From alert to stack
 
-[`api/match.ts`](src/api/match.ts) decides which alerts a stack gets. [`api/versions.ts`](src/api/versions.ts) compares the stack's versions with the affected ones, and has three answers:
+[`api/match.ts`](src/api/match.ts) decides which alerts a stack gets. [`shared/versions.ts`](src/shared/versions.ts) compares the stack's versions with the affected ones, and has three answers:
 
 | Is the version affected? | The stack gets the alert |
 | --- | --- |
@@ -64,7 +66,35 @@ Windows and SQL Server need the build as well, such as `11 25H2 26200.10248`. Wi
 
 The stack's own settings come on top: the lowest severity, and the kinds of news. A vulnerability that nobody has rated yet is only included when the stack asks for everything.
 
-## API
+## The collector's API
+
+Everything the collector knows, as read-only JSON on port 4001. It knows nothing about users or stacks. It isn't published, so only other containers can reach it.
+
+| Request | What it returns |
+| --- | --- |
+| `GET /v1/version` | The data version, as `dataVersion` |
+| `GET /v1/status` | When each source last worked. This can change without a new data version. |
+| `GET /v1/tools` | What is watched for each tool |
+| `GET /v1/tools/<tool>/alerts?version=18.3` | Every alert about a tool, except the ones that version is known to be safe from. Leave out the version if it isn't known. |
+| `POST /v1/summaries` | The start of the descriptions of up to 1,000 alerts, by id. Send `{"ids": ["cve-2026-53362"]}`. |
+| `GET /v1/alerts` | Alerts, newest first. Takes the same filters as [`/alerts`](#the-apps-api). |
+| `GET /v1/alerts/<id>?versions=postgresql@18.3,linux@6.12` | Everything about one alert. With `versions`, also what it means for each version of a tool it's about. |
+
+For a version, `answer` is `yes`, `no` or `unknown`, and `action` says what to do.
+
+In `versions`, URL-encode each version by itself, and then the whole list as usual. That way a version can have a comma in it.
+
+**The data version** is a number that goes up whenever an alert or its exploit data changes. Every answer has it in the `data-version` header, so whoever keeps a copy knows when to ask again. Compare it with "is it different", not "is it higher", because it starts over with a new database.
+
+**Changing it.** Adding a field is always fine. Removing or renaming one needs a `/v2/` that runs next to `/v1/` until nothing uses the old one.
+
+To try it out:
+
+```bash
+docker compose exec collector-api node -e "fetch('http://localhost:4001/v1/tools/postgresql/alerts?version=18.3').then((r) => r.json()).then(console.log)"
+```
+
+## The app's API
 
 Everything is read-only JSON on port 4000. Stacks are sent along with each question and never saved.
 

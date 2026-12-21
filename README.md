@@ -7,7 +7,7 @@ The alerts are real. Add the version of a tool, and you only see what affects th
 | Directory | What it holds |
 | --- | --- |
 | [`frontend/`](frontend) | The Next.js app |
-| [`backend/`](backend) | The collector that watches for new alerts, and the API that serves them |
+| [`backend/`](backend) | The collector that watches for new alerts, and the APIs that serve them |
 | [`tests/`](tests) | Browser tests in [`tests/e2e/`](tests/e2e), backend tests in [`tests/backend/`](tests/backend) |
 
 ## Run it
@@ -20,13 +20,14 @@ docker compose up --build
 
 Then open http://localhost:3000, or `http://<server-ip>:3000` from another machine.
 
-This starts four containers:
+This starts five containers:
 
 | Container | What it does |
 | --- | --- |
 | `frontend` | The app |
 | `api` | Finds the alerts for a stack |
 | `collector` | Checks every source for changes, around the clock |
+| `collector-api` | Answers questions about what the collector found. Nothing uses it yet. |
 | `database` | PostgreSQL. Its data is kept in a Docker volume. |
 
 The first start downloads a year of vulnerabilities (about 700 MB, and 1.5 GB of disk space while it unpacks). That takes a few minutes, and the app says so at the top of the page until it's done. Alerts appear as they come in.
@@ -41,7 +42,7 @@ The frontend listens on `0.0.0.0`, so any machine that can reach this one can op
 STACKPAGER_BIND=127.0.0.1 docker compose up --build
 ```
 
-The API only answers on this machine, and the database only inside Docker. Browsers never talk to the API themselves. They ask the frontend, which passes it on.
+The API only answers on this machine. The database and the collector's API only answer inside Docker. Browsers never talk to the API themselves. They ask the frontend, which passes it on.
 
 ### Settings
 

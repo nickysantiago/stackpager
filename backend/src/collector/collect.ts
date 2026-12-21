@@ -10,7 +10,7 @@ import { parseCveRecord, type CveRecord } from "./sources/cve-record.ts";
 import { fetchReleaseLines } from "./sources/endoflife.ts";
 import { fetchEpss, fetchExploited } from "./sources/exploitation.ts";
 import { fetchGithubAdvisories, parseGithubAdvisory } from "./sources/github.ts";
-import { HISTORY_DAYS, removeAdvisories, removeUnseen, saveAdvisories, toJson } from "./store.ts";
+import { HISTORY_DAYS, raiseDataVersion, removeAdvisories, removeUnseen, saveAdvisories, toJson } from "./store.ts";
 
 const HOUR = 60 * 60_000;
 const RETRY = HOUR / 4;
@@ -132,8 +132,15 @@ const exploited: Source = {
     const entries = await fetchExploited();
     if (entries.length === 0) throw new Error("CISA's catalog came back empty");
     await sql.begin(async (tx) => {
-      await tx`delete from exploited`;
-      await tx`insert into exploited select * from jsonb_populate_recordset(null::exploited, ${toJson(entries)}::text::jsonb)`;
+      const catalog = toJson(entries);
+      const removed = await tx`
+        delete from exploited where cve not in
+          (select cve from jsonb_populate_recordset(null::exploited, ${catalog}::text::jsonb))`;
+      const saved = await tx`
+        insert into exploited select * from jsonb_populate_recordset(null::exploited, ${catalog}::text::jsonb)
+        on conflict (cve) do update set added = excluded.added, ransomware = excluded.ransomware
+        where (exploited.added, exploited.ransomware) is distinct from (excluded.added, excluded.ransomware)`;
+      if (removed.count + saved.count > 0) await raiseDataVersion(tx);
     });
     console.log(`exploited: ${entries.length} CVEs`);
     return null;
@@ -152,6 +159,9 @@ const epss: Source = {
       for (let start = 0; start < scores.length; start += 50_000) {
         await tx`insert into epss select * from jsonb_populate_recordset(null::epss, ${toJson(scores.slice(start, start + 50_000))}::text::jsonb)`;
       }
+      // Alerts show this date next to the score, so the two change together.
+      await tx`update sources set cursor = ${JSON.stringify({ date })}::text::jsonb where name = ${sourceInfo.epss.name}`;
+      await raiseDataVersion(tx);
     });
     console.log(`epss: ${scores.length} scores from ${date}`);
     return { date };
