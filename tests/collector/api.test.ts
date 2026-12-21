@@ -8,21 +8,18 @@ import { createCollectorApi } from "../../collector/src/api.ts";
 import { daysAgo } from "../../collector/src/dates.ts";
 import { connect, migrate, waitForMigrations } from "../../collector/src/db.ts";
 import { listen } from "./helpers.ts";
-import { before184, save, seed, vulnerability } from "./seed.ts";
+import { before184, emptyDatabase, save, seed, vulnerability } from "./seed.ts";
 
 // The collector's API on a real database.
 
 const sql = connect();
-// It gets a login that can't change anything, so it can't come to need more.
-const readerUrl = new URL(process.env.DATABASE_URL!);
-readerUrl.username = readerUrl.password = "collector_api_test";
-const reader = connect(readerUrl.href);
+// The login that can only read, as in compose.yaml.
+const reader = connect(process.env.READER_DATABASE_URL);
 const collectorApi = createCollectorApi(reader);
 let address = "";
 
 before(async () => {
-  assert.equal((await sql`select current_database() as name`)[0].name, "stackpager_test");
-  await sql.unsafe("drop schema public cascade; create schema public");
+  await emptyDatabase(sql);
   await migrate(sql);
   await seed(sql);
   await save(sql, {
@@ -32,14 +29,6 @@ before(async () => {
   await sql`insert into exploited values ('CVE-2026-1', ${daysAgo(1)}, true)`;
   await sql`insert into epss values ('CVE-2026-1', 0.5, 0.99)`;
   await sql`insert into sources (name, checked_at, succeeded_at, cursor) values ('epss', now(), now(), '{"date": "2026-12-20"}')`;
-  await sql.unsafe(`
-    do $$ begin
-      if not exists (select 1 from pg_roles where rolname = 'collector_api_test') then
-        create role collector_api_test login password 'collector_api_test';
-      end if;
-    end $$;
-    grant usage on schema public to collector_api_test;
-    grant select on all tables in schema public to collector_api_test;`);
   address = await listen(collectorApi);
 });
 after(async () => {
@@ -273,9 +262,9 @@ test("turns away bad input", async () => {
 
 // Last, because it takes the tables away.
 test("waits for the collector to create the tables", async () => {
-  await sql.unsafe("drop schema public cascade; create schema public");
+  await emptyDatabase(sql);
   let ready = false;
-  const waiting = waitForMigrations(sql).then(() => (ready = true));
+  const waiting = waitForMigrations(reader).then(() => (ready = true));
   await sql`create table migrations (name text primary key)`;
   await sql`insert into migrations values ('001_collector.sql')`;
   await new Promise((resolve) => setTimeout(resolve, 1_200));

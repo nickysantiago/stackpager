@@ -1,15 +1,15 @@
+# The passwords come from .env. README.md has the command that creates it.
+
 # The collector and its own API share one image, started differently. Only these
-# two know the database.
+# two can reach the database, each with a login of its own.
 x-collector: &collector
   build:
     context: ./collector
     target: prod
   restart: unless-stopped
-  environment: &collector-environment
-    DATABASE_URL: postgres://stackpager:${STACKPAGER_DB_PASSWORD:-stackpager}@database:5432/stackpager
   depends_on:
-    database:
-      condition: service_healthy
+    database-setup:
+      condition: service_completed_successfully
 
 services:
   frontend:
@@ -36,6 +36,7 @@ services:
       target: prod
     environment:
       COLLECTOR_API_URL: http://collector-api:4001
+    networks: [default, collector-api]
     depends_on:
       - collector-api
     ports:
@@ -47,8 +48,9 @@ services:
   collector:
     <<: *collector
     command: ["node", "src/collector.ts"]
+    networks: [database-write, internet]
     environment:
-      <<: *collector-environment
+      DATABASE_URL: postgres://collector:${STACKPAGER_COLLECTOR_PASSWORD:?see "Run it" in README.md}@database:5432/stackpager
       # Optional. Raises GitHub's limit from 60 to 5,000 requests an hour.
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
 
@@ -57,22 +59,61 @@ services:
   collector-api:
     <<: *collector
     command: ["node", "src/api.ts"]
+    networks: [collector-api, database-read]
+    environment:
+      DATABASE_URL: postgres://collector_reader:${STACKPAGER_COLLECTOR_READER_PASSWORD:?see "Run it" in README.md}@database:5432/stackpager
 
-  # Not published, so other machines can't reach it.
+  # Creates the collector's schema and logins, then stops. PostgreSQL trusts its
+  # administrator on 127.0.0.1, so sharing its network lets this in even when the
+  # password in .env is new.
+  database-setup:
+    image: postgres:18
+    command: ["psql", "--no-psqlrc", "--quiet", "-v", "ON_ERROR_STOP=1", "-f", "/setup/setup.sql"]
+    network_mode: service:database
+    environment:
+      PGHOST: 127.0.0.1
+      PGUSER: stackpager
+      PGDATABASE: stackpager
+      POSTGRES_PASSWORD: ${STACKPAGER_DB_PASSWORD:?see "Run it" in README.md}
+      COLLECTOR_PASSWORD: ${STACKPAGER_COLLECTOR_PASSWORD:?see "Run it" in README.md}
+      COLLECTOR_READER_PASSWORD: ${STACKPAGER_COLLECTOR_READER_PASSWORD:?see "Run it" in README.md}
+    volumes:
+      - ./database:/setup:ro
+    # Otherwise the image makes a volume that nothing uses.
+    tmpfs: /var/lib/postgresql
+    depends_on:
+      database:
+        condition: service_healthy
+
+  # Not published, and only on networks that the frontend and the API aren't on.
   database:
     image: postgres:18
     environment:
       POSTGRES_USER: stackpager
       POSTGRES_DB: stackpager
-      POSTGRES_PASSWORD: ${STACKPAGER_DB_PASSWORD:-stackpager}
+      POSTGRES_PASSWORD: ${STACKPAGER_DB_PASSWORD:?see "Run it" in README.md}
     volumes:
       - database:/var/lib/postgresql
+    networks: [database-read, database-write]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U stackpager"]
+      # By address, because a new database first runs without one to prepare itself.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U stackpager"]
       interval: 2s
       timeout: 5s
       retries: 30
     restart: unless-stopped
+
+# A container can only reach the ones it shares a network with. The frontend and
+# the API share the default one. The internal ones have no way to the internet.
+networks:
+  collector-api:
+    internal: true
+  database-read:
+    internal: true
+  database-write:
+    internal: true
+  # For the collector, which reads its sources there.
+  internet:
 
 volumes:
   database:

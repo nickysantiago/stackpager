@@ -10,21 +10,23 @@ import { changeFiles, type Release } from "../../collector/src/sources/cve-list.
 import { daysAgo } from "../../collector/src/dates.ts";
 import { tools } from "../../collector/src/tools.ts";
 import { type Answer, cveRecord, fakeInternet, githubAdvisory, listen, postgres, zip } from "./helpers.ts";
+import { emptyDatabase } from "./seed.ts";
 
 // Runs the collector and its API together on a real database, with fake sources.
 
 const sql = connect();
-const api = createCollectorApi(sql);
+// The API gets the login that can only read, as in compose.yaml.
+const reader = connect(process.env.READER_DATABASE_URL);
+const api = createCollectorApi(reader);
 const realFetch = globalThis.fetch;
 let address = "";
 
 before(async () => {
-  // These tests empty the database, so make sure it's the one meant for them.
-  assert.equal((await sql`select current_database() as name`)[0].name, "stackpager_test");
   address = `${await listen(api)}/v1`;
 });
 after(async () => {
   api.close();
+  await reader.end();
   await sql.end();
 });
 beforeEach(async () => {
@@ -32,7 +34,7 @@ beforeEach(async () => {
   mock.method(console, "log", () => {});
   mock.method(console, "warn", () => {});
   mock.method(console, "error", () => {});
-  await sql.unsafe("drop schema public cascade; create schema public");
+  await emptyDatabase(sql);
   await migrate(sql);
 });
 

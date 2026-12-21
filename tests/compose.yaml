@@ -9,16 +9,22 @@ x-healthcheck: &healthcheck
   timeout: 30s
   retries: 30
 
-# Kept in memory, so every run starts empty.
+# Kept in memory, so every run starts empty. It has the same schema and logins as
+# the real one, because the image runs setup.sql when it creates the database.
 x-database: &database
   image: postgres:18
   environment:
     POSTGRES_USER: test
     POSTGRES_PASSWORD: test
     POSTGRES_DB: stackpager_test
+    COLLECTOR_PASSWORD: test
+    COLLECTOR_READER_PASSWORD: test
   tmpfs: /var/lib/postgresql
+  volumes:
+    - ../database/setup.sql:/docker-entrypoint-initdb.d/setup.sql:ro
   healthcheck:
-    test: ["CMD-SHELL", "pg_isready -U test -d stackpager_test"]
+    # By address, because it runs without one until setup.sql is done.
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U test -d stackpager_test"]
     interval: 1s
     timeout: 5s
     retries: 30
@@ -73,9 +79,10 @@ services:
     build: &collector-build
       context: ../collector
       target: dev
-    command: sh -c "node repo/tests/e2e/seed.ts && exec node repo/collector/src/api.ts"
+    command: sh -c "DATABASE_URL=$$SEED_DATABASE_URL node repo/tests/e2e/seed.ts && exec node repo/collector/src/api.ts"
     environment:
-      DATABASE_URL: postgres://test:test@e2e-database:5432/stackpager_test
+      SEED_DATABASE_URL: postgres://collector:test@e2e-database:5432/stackpager_test
+      DATABASE_URL: postgres://collector_reader:test@e2e-database:5432/stackpager_test
     volumes:
       # The same layout as the repo, inside the folder that has the dependencies.
       - ../collector/src:/app/repo/collector/src:ro
@@ -127,7 +134,8 @@ services:
     # One file at a time, because they share the database.
     command: sh -c "npx tsc --noEmit -p repo/tests/collector && node --test --test-concurrency=1 'repo/tests/collector/*.test.ts'"
     environment:
-      DATABASE_URL: postgres://test:test@collector-database:5432/stackpager_test
+      DATABASE_URL: postgres://collector:test@collector-database:5432/stackpager_test
+      READER_DATABASE_URL: postgres://collector_reader:test@collector-database:5432/stackpager_test
     volumes:
       - ../collector/src:/app/repo/collector/src:ro
       - ../collector/migrations:/app/repo/collector/migrations:ro
@@ -148,7 +156,8 @@ services:
     build: *collector-build
     command: sh -c "npx tsc --noEmit -p repo/tests/contract && node --test 'repo/tests/contract/*.test.ts'"
     environment:
-      DATABASE_URL: postgres://test:test@contract-database:5432/stackpager_test
+      DATABASE_URL: postgres://collector:test@contract-database:5432/stackpager_test
+      READER_DATABASE_URL: postgres://collector_reader:test@contract-database:5432/stackpager_test
     volumes:
       - ../backend/src:/app/repo/backend/src:ro
       - ../collector/src:/app/repo/collector/src:ro

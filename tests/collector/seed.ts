@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import type { Advisory } from "../../collector/src/advisory.ts";
 import { rebuildReleaseNews, rebuildVulnerabilities } from "../../collector/src/alerts.ts";
 import { parseCveRecord } from "../../collector/src/sources/cve-record.ts";
@@ -34,6 +35,13 @@ const redis = {
 
 export async function save(sql: Sql, ...advisories: Advisory[]) {
   await rebuildVulnerabilities(sql, await saveAdvisories(sql, advisories));
+}
+
+/** Removes every table, but only from the database that's meant for it. */
+export async function emptyDatabase(sql: Sql) {
+  assert.equal((await sql`select current_database() as name`)[0].name, "stackpager_test");
+  const tables = await sql`select tablename from pg_tables where schemaname = 'collector'`;
+  if (tables.length) await sql.unsafe(`drop table ${tables.map((row) => row.tablename).join(", ")} cascade`);
 }
 
 /** Adds the alerts to an empty database. */

@@ -9,11 +9,20 @@ The alerts are real. Add the version of a tool, and you only see what affects th
 | [`frontend/`](frontend) | The Next.js app |
 | [`backend/`](backend) | The app's API, which finds the alerts for each stack |
 | [`collector/`](collector) | The collector that watches for new alerts, and its own API |
+| [`database/`](database) | Creates the schema and logins in the database |
 | [`tests/`](tests) | [Browser tests](tests/e2e), tests for the [backend](tests/backend) and the [collector](tests/collector), and for [what they expect from each other](tests/contract) |
 
 ## Run it
 
-You only need Docker. Dependencies are installed inside the image, not on your machine. Run this from the top of the repo:
+You only need Docker. Dependencies are installed inside the image, not on your machine. Run these from the top of the repo.
+
+The first time, this gives the database three random passwords. They go in a file called `.env`, which git ignores:
+
+```bash
+(umask 077; { echo; for login in DB COLLECTOR COLLECTOR_READER; do echo "STACKPAGER_${login}_PASSWORD=$(openssl rand -hex 24)"; done; } >> .env)
+```
+
+Then start everything:
 
 ```bash
 docker compose up --build
@@ -21,15 +30,16 @@ docker compose up --build
 
 Then open http://localhost:3000, or `http://<server-ip>:3000` from another machine.
 
-This starts five containers:
+This starts six containers:
 
-| Container | What it does |
-| --- | --- |
-| `frontend` | The app |
-| `api` | Finds the alerts for a stack. It gets them from `collector-api`. |
-| `collector` | Checks every source for changes, around the clock |
-| `collector-api` | Answers questions about what the collector found |
-| `database` | PostgreSQL. Its data is kept in a Docker volume. |
+| Container | What it does | What it can reach |
+| --- | --- | --- |
+| `frontend` | The app | `api` |
+| `api` | Finds the alerts for a stack | `collector-api` |
+| `collector` | Checks every source for changes, around the clock | `database` and the internet |
+| `collector-api` | Answers questions about what the collector found | `database`, but it can only read |
+| `database` | PostgreSQL. Its data is kept in a Docker volume. | |
+| `database-setup` | Creates the schema and logins if they're missing, then stops | `database` |
 
 The first start downloads a year of vulnerabilities (about 700 MB, and 1.5 GB of disk space while it unpacks). That takes a few minutes, and the app says so at the top of the page until it's done. Alerts appear as they come in.
 
@@ -43,19 +53,26 @@ The frontend listens on `0.0.0.0`, so any machine that can reach this one can op
 STACKPAGER_BIND=127.0.0.1 docker compose up --build
 ```
 
-The API only answers on this machine. The database and the collector's API only answer inside Docker. Browsers never talk to the API themselves. They ask the frontend, which passes it on.
+The API only answers on this machine. The database and the collector's API only answer inside Docker, and only to the containers in the table above. The frontend and the API can reach the internet too, because Docker only publishes ports on networks that have it. Browsers never talk to the API themselves. They ask the frontend, which passes it on.
 
 ### Settings
 
-All of these are optional. Set them the same way, or put them in a file called `.env` next to `compose.yaml`.
+All of these are optional. Set them the same way, or add them to `.env`.
 
 | Variable | What it changes |
 | --- | --- |
 | `STACKPAGER_BIND` | Address the frontend listens on. Default: `0.0.0.0` |
 | `STACKPAGER_PORT` | Port of the frontend. Default: 3000 |
 | `STACKPAGER_API_PORT` | Port of the API. Default: 4000 |
-| `STACKPAGER_DB_PASSWORD` | Password of the database. Set it before the first start, because PostgreSQL keeps the one it was created with. |
 | `GITHUB_TOKEN` | Raises GitHub's limit from 60 to 5,000 requests an hour. The token needs no permissions. |
+
+The database passwords are in `.env` too. For new ones, run the first command again and start again. If you pick your own, use only letters and digits, because they become part of an address.
+
+| Variable | Whose password it is |
+| --- | --- |
+| `STACKPAGER_DB_PASSWORD` | The administrator's. No container logs in with it. |
+| `STACKPAGER_COLLECTOR_PASSWORD` | The collector's |
+| `STACKPAGER_COLLECTOR_READER_PASSWORD` | The one for the collector's API, which can only read |
 
 Hot reload works from `192.168.x.x`, `10.x.x.x` and `*.local` addresses. If you open the app through any other address or hostname, add it to `allowedDevOrigins` in `frontend/next.config.ts`, because the Next.js dev server blocks addresses it doesn't know.
 
@@ -101,6 +118,12 @@ After a change to the collector's API, or to how the backend uses it, also check
 
 ```bash
 docker compose -f tests/compose.yaml run --rm --build contract
+```
+
+After a change to `compose.yaml` or `database/`, check which containers can reach each other, what each login may do, and that an older database keeps its data. This starts the real `compose.yaml` under another name, so the app can stay up:
+
+```bash
+tests/containers/test.sh
 ```
 
 After a failure in the full browser run, this copies out a recording of each failed test, which you can open at [trace.playwright.dev](https://trace.playwright.dev):

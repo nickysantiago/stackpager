@@ -8,7 +8,7 @@ import { createCollectorApi } from "../../collector/src/api.ts";
 import { daysAgo } from "../../collector/src/dates.ts";
 import { connect, migrate } from "../../collector/src/db.ts";
 import { alerts, listen, startFakeCollector, type FakeCollector } from "../backend/fake-collector.ts";
-import { before184, save, seed, vulnerability } from "../collector/seed.ts";
+import { before184, emptyDatabase, save, seed, vulnerability } from "../collector/seed.ts";
 
 // The app's API and the collector's API are tested apart from each other. This
 // runs the app API's own code for asking the collector against the real one, so
@@ -16,7 +16,9 @@ import { before184, save, seed, vulnerability } from "../collector/seed.ts";
 // the stand-in of the backend's tests behaves like the real one.
 
 const sql = connect();
-const collectorApi = createCollectorApi(sql);
+// The API gets the login that can only read, as in compose.yaml.
+const reader = connect(process.env.READER_DATABASE_URL);
+const collectorApi = createCollectorApi(reader);
 let fake: FakeCollector;
 /** The app API's code, with the real collector's API and with the stand-in. */
 let real: Collector;
@@ -26,9 +28,7 @@ let realApp = "";
 let standInApp = "";
 
 before(async () => {
-  // This test empties the database, so make sure it's the one meant for it.
-  assert.equal((await sql`select current_database() as name`)[0].name, "stackpager_test");
-  await sql.unsafe("drop schema public cascade; create schema public");
+  await emptyDatabase(sql);
   await migrate(sql);
   await seed(sql);
   fake = await startFakeCollector();
@@ -43,6 +43,7 @@ after(async () => {
   real.close();
   standIn.close();
   fake.close();
+  await reader.end();
   await sql.end();
 });
 

@@ -17,6 +17,14 @@ The collector and its API run in separate containers from one image, so an impor
 
 Only these two containers use the database. Nothing else knows its tables, so they can change freely, as long as the API's answers stay the same.
 
+The tables are in a schema called `collector`. The collector's login can change it, and the API's login can only read it. [`database/setup.sql`](../database/setup.sql) creates all three, and new tables from a migration get the same rules by themselves.
+
+To look at the tables, without being able to change anything:
+
+```bash
+docker compose exec database psql -U collector_reader stackpager
+```
+
 ## Sources
 
 | Name | Source | What it adds | Checked every |

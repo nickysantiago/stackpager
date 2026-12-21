@@ -11,7 +11,8 @@ const sql = connect();
 // It may still be running from the last time, so start over. Make sure it's the one meant for tests.
 const [{ name }] = await sql`select current_database() as name`;
 if (name !== "stackpager_test") throw new Error(`Refusing to empty the database ${name}`);
-await sql.unsafe("drop schema public cascade; create schema public");
+const tables = await sql`select tablename from pg_tables where schemaname = 'collector'`;
+if (tables.length) await sql.unsafe(`drop table ${tables.map((row) => row.tablename).join(", ")} cascade`);
 await migrate(sql);
 
 const advisories = [...cveRecords.map(parseCveRecord), ...githubAdvisories.map(parseGithubAdvisory)];
