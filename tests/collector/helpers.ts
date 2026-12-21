@@ -3,8 +3,8 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mock } from "node:test";
 import { crc32 } from "node:zlib";
-import type { CveRecord } from "../../backend/src/collector/sources/cve-record.ts";
-import { daysAgo } from "../../backend/src/shared/dates.ts";
+import type { CveRecord } from "../../collector/src/sources/cve-record.ts";
+import { daysAgo } from "../../collector/src/dates.ts";
 
 /** A CVE record with only the parts a test cares about filled in. */
 export function cveRecord(

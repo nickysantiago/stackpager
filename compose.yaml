@@ -1,14 +1,10 @@
-# The API, the collector and the collector's own API share one image, started
-# differently. Their code is in backend/src/api and backend/src/collector.
-x-backend: &backend
+# The collector and its own API share one image, started differently. Only these
+# two know the database.
+x-collector: &collector
   build:
-    context: ./backend
+    context: ./collector
     target: prod
   restart: unless-stopped
-
-# Only the collector's side knows the database.
-x-collector: &collector
-  <<: *backend
   environment: &collector-environment
     DATABASE_URL: postgres://stackpager:${STACKPAGER_DB_PASSWORD:-stackpager}@database:5432/stackpager
   depends_on:
@@ -35,8 +31,9 @@ services:
 
   # Finds the alerts for a stack.
   api:
-    <<: *backend
-    command: ["node", "src/api/api.ts"]
+    build:
+      context: ./backend
+      target: prod
     environment:
       COLLECTOR_API_URL: http://collector-api:4001
     depends_on:
@@ -44,11 +41,12 @@ services:
     ports:
       # Only for trying it out from this machine. The frontend doesn't go through this port.
       - "127.0.0.1:${STACKPAGER_API_PORT:-4000}:4000"
+    restart: unless-stopped
 
   # Checks every source on a schedule and saves what's new.
   collector:
     <<: *collector
-    command: ["node", "src/collector/collector.ts"]
+    command: ["node", "src/collector.ts"]
     environment:
       <<: *collector-environment
       # Optional. Raises GitHub's limit from 60 to 5,000 requests an hour.
@@ -58,7 +56,7 @@ services:
   # anything. Not published.
   collector-api:
     <<: *collector
-    command: ["node", "src/collector/api.ts"]
+    command: ["node", "src/api.ts"]
 
   # Not published, so other machines can't reach it.
   database:

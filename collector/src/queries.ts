@@ -1,6 +1,6 @@
 import { SEVERITIES, type AffectedProduct } from "./advisory.ts";
 import type { Queryable } from "./db.ts";
-import { InvalidInput, oneOf, wholeNumber } from "../shared/input.ts";
+import { InvalidInput, oneOf, wholeNumber } from "./input.ts";
 import { sourceInfo } from "./source-info.ts";
 import { tools } from "./tools.ts";
 import { describeAction } from "./versions.ts";

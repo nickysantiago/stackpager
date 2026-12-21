@@ -1,37 +1,28 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { createApi } from "../../backend/src/api/api.ts";
-import { createCollector, type Collector } from "../../backend/src/api/collector.ts";
-import { createCollectorApi } from "../../backend/src/collector/api.ts";
-import { connect, migrate } from "../../backend/src/collector/db.ts";
-import { daysAgo } from "../../backend/src/shared/dates.ts";
-import { listen } from "./helpers.ts";
-import { before184, save, seed, vulnerability } from "./seed.ts";
+import { createApi } from "../../backend/src/api.ts";
+import { createCollector, type Collector } from "../../backend/src/collector.ts";
+import { daysAgo } from "../../backend/src/dates.ts";
+import { before184, listen, startFakeCollector, vulnerability, type FakeCollector } from "./fake-collector.ts";
 
-// Which alerts a stack gets. Asks the app's API, which asks the collector's API,
-// which has a real database.
+// Which alerts a stack gets, asked through the app's API.
 
-const sql = connect();
-const collectorApi = createCollectorApi(sql);
+let fake: FakeCollector;
 let collector: Collector;
 let api: ReturnType<typeof createApi>;
 let address = "";
 
 before(async () => {
-  assert.equal((await sql`select current_database() as name`)[0].name, "stackpager_test");
-  await sql.unsafe("drop schema public cascade; create schema public");
-  await migrate(sql);
-  await seed(sql);
-  collector = createCollector(await listen(collectorApi));
+  fake = await startFakeCollector();
+  collector = createCollector(fake.address);
   await collector.check();
   api = createApi(collector);
   address = await listen(api);
 });
-after(async () => {
+after(() => {
   api.close();
   collector.close();
-  collectorApi.close();
-  await sql.end();
+  fake.close();
 });
 
 async function ask(question: string, body: unknown) {
@@ -216,7 +207,7 @@ test("sums up each stack, with its history by month", async () => {
     body.latest.map((alert: any) => alert.id),
     ["cve-2026-1", "cve-2026-4", "cve-2026-6"],
   );
-  assert.equal(body.status.ok, false, "no source has been checked here");
+  assert.deepEqual(body.status, await collector.getStatus());
 });
 
 test("explains why a stack is alerted or not", async () => {
@@ -240,7 +231,7 @@ test("explains why a stack is alerted or not", async () => {
 test("notices new data", async () => {
   const query = stack("18.3", { minSeverity: "critical" });
   assert.deepEqual(await ids(query), ["cve-2026-1"]);
-  await save(sql, vulnerability(8, daysAgo(0), 9.9, before184));
+  fake.save(vulnerability(8, daysAgo(0), 9.9, "critical", before184));
   assert.deepEqual(await ids(query), ["cve-2026-1"], "still the kept answer");
   await collector.check();
   assert.deepEqual(await ids(query), ["cve-2026-8", "cve-2026-1"]);

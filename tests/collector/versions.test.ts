@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AffectedProduct, VersionRange } from "../../backend/src/collector/advisory.ts";
-import { tools, toolVersions } from "../../backend/src/collector/tools.ts";
-import { checkVersion, compareVersions, describeFix, parseVersion } from "../../backend/src/collector/versions.ts";
+import type { AffectedProduct, VersionRange } from "../../collector/src/advisory.ts";
+import { tools, toolVersions } from "../../collector/src/tools.ts";
+import { checkVersion, compareVersions, describeFix, parseVersion } from "../../collector/src/versions.ts";
 import { allTools } from "../../frontend/src/lib/catalog.ts";
 
 type Product = Omit<AffectedProduct, "toolId">;
@@ -226,7 +226,7 @@ test("says what to upgrade to", () => {
   );
 });
 
-test("the catalog asks for a version exactly where the backend can use one", () => {
+test("the catalog asks for a version exactly where the collector can use one", () => {
   assert.deepEqual(
     allTools
       .filter(({ version }) => version)

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Advisory } from "./advisory.ts";
-import { daysAgo } from "../shared/dates.ts";
+import { daysAgo } from "./dates.ts";
 import { connect, migrate, type Sql } from "./db.ts";
 import { sourceInfo, type SourceInfo } from "./source-info.ts";
 import { packagesByEcosystem, toolsVersion } from "./tools.ts";
@@ -214,7 +214,7 @@ export async function runSource(sql: Sql, source: Source): Promise<boolean> {
   }
 }
 
-// node src/collector/collect.ts [source...] runs sources once, without waiting for the schedule.
+// node src/collect.ts [source...] runs sources once, without waiting for the schedule.
 if (import.meta.main) {
   const wanted = process.argv.slice(2);
   const unknown = wanted.filter((name) => !sources.some((source) => source.name === name));

@@ -15,7 +15,7 @@ export function connect(url = process.env.DATABASE_URL): Sql {
   });
 }
 
-const folder = new URL("../../migrations/", import.meta.url);
+const folder = new URL("../migrations/", import.meta.url);
 const listMigrations = async () => (await readdir(folder)).filter((file) => file.endsWith(".sql")).sort();
 
 /** Runs each file in migrations/ once, in order. Safe to call from several processes at once. */

@@ -3,12 +3,12 @@ import { readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { createCollectorApi } from "../../backend/src/collector/api.ts";
-import { isDue, runSource, sources } from "../../backend/src/collector/collect.ts";
-import { connect, migrate } from "../../backend/src/collector/db.ts";
-import { changeFiles, type Release } from "../../backend/src/collector/sources/cve-list.ts";
-import { daysAgo } from "../../backend/src/shared/dates.ts";
-import { tools } from "../../backend/src/collector/tools.ts";
+import { createCollectorApi } from "../../collector/src/api.ts";
+import { isDue, runSource, sources } from "../../collector/src/collect.ts";
+import { connect, migrate } from "../../collector/src/db.ts";
+import { changeFiles, type Release } from "../../collector/src/sources/cve-list.ts";
+import { daysAgo } from "../../collector/src/dates.ts";
+import { tools } from "../../collector/src/tools.ts";
 import { type Answer, cveRecord, fakeInternet, githubAdvisory, listen, postgres, zip } from "./helpers.ts";
 
 // Runs the collector and its API together on a real database, with fake sources.

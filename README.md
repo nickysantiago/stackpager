@@ -7,8 +7,9 @@ The alerts are real. Add the version of a tool, and you only see what affects th
 | Directory | What it holds |
 | --- | --- |
 | [`frontend/`](frontend) | The Next.js app |
-| [`backend/`](backend) | The collector that watches for new alerts, and the APIs that serve them |
-| [`tests/`](tests) | Browser tests in [`tests/e2e/`](tests/e2e), backend tests in [`tests/backend/`](tests/backend) |
+| [`backend/`](backend) | The app's API, which finds the alerts for each stack |
+| [`collector/`](collector) | The collector that watches for new alerts, and its own API |
+| [`tests/`](tests) | [Browser tests](tests/e2e), tests for the [backend](tests/backend) and the [collector](tests/collector), and for [what they expect from each other](tests/contract) |
 
 ## Run it
 
@@ -84,10 +85,22 @@ docker compose -f tests/compose.yaml build
 docker compose -f tests/compose.yaml run --rm e2e npx playwright test comments
 ```
 
-The backend tests run against a database of their own, with fake sources:
+The backend tests use a stand-in for the collector, so they need no database:
 
 ```bash
 docker compose -f tests/compose.yaml run --rm --build backend
+```
+
+The collector tests run against a database of their own, with fake sources:
+
+```bash
+docker compose -f tests/compose.yaml run --rm --build collector
+```
+
+After a change to the collector's API, or to how the backend uses it, also check that they still understand each other:
+
+```bash
+docker compose -f tests/compose.yaml run --rm --build contract
 ```
 
 After a failure in the full browser run, this copies out a recording of each failed test, which you can open at [trace.playwright.dev](https://trace.playwright.dev):
@@ -99,7 +112,7 @@ docker compose -f tests/compose.yaml cp e2e:/repo/tests/e2e/test-results .
 When you're done, this removes the test containers:
 
 ```bash
-docker compose -f tests/compose.yaml --profile backend down
+docker compose -f tests/compose.yaml --profile "*" down
 ```
 
 ## Where things are in the frontend
@@ -108,7 +121,7 @@ Paths are relative to `frontend/src/`.
 
 | Path | What it holds |
 | --- | --- |
-| `lib/catalog.ts` | Categories and tools in the picker. Add a tool here and in `backend/src/collector/tools.ts`. |
+| `lib/catalog.ts` | Categories and tools in the picker. Add a tool here and in `collector/src/tools.ts`. |
 | `lib/tech-icons.ts` | Logo paths from Simple Icons, with a color for each theme |
 | `lib/alerts.ts` | What an alert looks like, as the API sends it |
 | `lib/matches.ts` | Asks which alerts apply to your stacks |

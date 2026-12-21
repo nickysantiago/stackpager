@@ -4,9 +4,9 @@ import { get as httpGet, type IncomingMessage } from "node:http";
 import { buffer } from "node:stream/consumers";
 import { after, before, test } from "node:test";
 import { gunzipSync } from "node:zlib";
-import { createCollectorApi } from "../../backend/src/collector/api.ts";
-import { daysAgo } from "../../backend/src/shared/dates.ts";
-import { connect, migrate, waitForMigrations } from "../../backend/src/collector/db.ts";
+import { createCollectorApi } from "../../collector/src/api.ts";
+import { daysAgo } from "../../collector/src/dates.ts";
+import { connect, migrate, waitForMigrations } from "../../collector/src/db.ts";
 import { listen } from "./helpers.ts";
 import { before184, save, seed, vulnerability } from "./seed.ts";
 

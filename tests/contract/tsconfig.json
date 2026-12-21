@@ -1,0 +1,5 @@
+{
+  "extends": "../../collector/tsconfig.json",
+  "compilerOptions": { "noUncheckedIndexedAccess": false },
+  "include": ["."]
+}

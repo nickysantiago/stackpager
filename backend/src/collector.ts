@@ -1,4 +1,4 @@
-import { InvalidInput } from "../shared/input.ts";
+import { InvalidInput } from "./input.ts";
 
 // Everything the app's API knows about alerts comes from the collector's API.
 //

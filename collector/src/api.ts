@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import { connect, waitForMigrations, type Queryable, type Sql } from "./db.ts";
-import { InvalidInput, readBody } from "../shared/input.ts";
+import { InvalidInput, readBody } from "./input.ts";
 import { getAlert, getStatus, getTools, listAlerts } from "./queries.ts";
 import { tools } from "./tools.ts";
 import { checkVersion, describeAction } from "./versions.ts";

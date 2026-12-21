@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { InvalidInput, readBody, wholeNumber } from "../shared/input.ts";
+import { InvalidInput, readBody, wholeNumber } from "./input.ts";
 import { createCollector, Unavailable, type Collector } from "./collector.ts";
 import { explainAlert, getToolIds, listMatches, readQuery, readStacks, summarize } from "./match.ts";
 

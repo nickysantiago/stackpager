@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseVersionText } from "../../backend/src/collector/advisory.ts";
-import { parseCveRecord } from "../../backend/src/collector/sources/cve-record.ts";
-import { readableLabel, readReleaseLines } from "../../backend/src/collector/sources/endoflife.ts";
-import { parseEpss } from "../../backend/src/collector/sources/exploitation.ts";
-import { parseGithubAdvisory } from "../../backend/src/collector/sources/github.ts";
+import { parseVersionText } from "../../collector/src/advisory.ts";
+import { parseCveRecord } from "../../collector/src/sources/cve-record.ts";
+import { readableLabel, readReleaseLines } from "../../collector/src/sources/endoflife.ts";
+import { parseEpss } from "../../collector/src/sources/exploitation.ts";
+import { parseGithubAdvisory } from "../../collector/src/sources/github.ts";
 import { cveRecord, githubAdvisory, postgres } from "./helpers.ts";
 
 test("reads version text", () => {

@@ -1,5 +1,5 @@
-import { daysAgo } from "../shared/dates.ts";
-import { InvalidInput } from "../shared/input.ts";
+import { daysAgo } from "./dates.ts";
+import { InvalidInput } from "./input.ts";
 import type { Collector, ToolAlert } from "./collector.ts";
 
 // Decides which alerts a stack gets. Emails will use the same rules.

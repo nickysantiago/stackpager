@@ -1,6 +1,6 @@
 import type { Advisory, AffectedProduct, Link } from "./advisory.ts";
 import { cleanLinks, isKnown } from "./advisory.ts";
-import { daysAgo } from "../shared/dates.ts";
+import { daysAgo } from "./dates.ts";
 import type { Queryable, Sql } from "./db.ts";
 import { toolVersions } from "./tools.ts";
 import type { ReleaseLine } from "./sources/endoflife.ts";
