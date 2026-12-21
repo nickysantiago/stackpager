@@ -6,18 +6,16 @@ Everyone's stacks are checked against the same collected data, so the number of 
 
 ## Layout
 
-The app's API, the collector and the collector's own API run in separate containers. They share one image, because they use the same tools and the same database tables.
+The app's API, the collector and the collector's own API run in separate containers, from one image. Only the collector's side knows the database. The app's API asks the collector's API for everything about alerts.
 
 | Folder | What's in it |
 | --- | --- |
-| [`src/api`](src/api) | Answers the app's questions. Starts with `api.ts`. |
+| [`src/api`](src/api) | The [app's API](#the-apps-api): which alerts each stack gets. Starts with `api.ts`. Its `collector.ts` asks the collector's API. |
 | [`src/collector`](src/collector) | Reads the sources and saves alerts. Starts with `collector.ts`. The [collector's API](#the-collectors-api) starts with `api.ts`. |
-| [`src/shared`](src/shared) | What both folders need: the list of tools, comparing versions, the sources' names and schedules, and the database |
-| [`migrations`](migrations) | The database tables. `api` or `collector` creates them, whichever starts first, and `collector-api` waits for that. |
+| [`src/shared`](src/shared) | The little that both folders use |
+| [`migrations`](migrations) | The database tables. `collector` creates them, and `collector-api` waits for that. |
 
-The `api` and `collector` folders never import from each other, and a test checks that. Code that both need goes in `shared`.
-
-The plan is that the app's API stops reading the database, and asks the collector's API instead. For now it still reads the database, and nothing uses the collector's API yet.
+The `api` and `collector` folders never import from each other, and a test checks that.
 
 ## Sources
 
@@ -39,18 +37,18 @@ docker compose exec collector node src/collector/collect.ts github
 
 ## From record to alert
 
-1. [`shared/tools.ts`](src/shared/tools.ts) lists the packages and products that belong to each tool. Records about anything else are skipped.
+1. [`collector/tools.ts`](src/collector/tools.ts) lists the packages and products that belong to each tool. Records about anything else are skipped.
 2. Each record is saved in `advisories`, as its source describes it.
 3. [`collector/alerts.ts`](src/collector/alerts.ts) combines records about the same CVE into one alert.
 4. Exploit data is added when an alert is read, so it's always the latest.
 
-The first run loads the past year. After that, only changes are read. Changing `shared/tools.ts` loads the year again on the next start. If you change how records are read, raise `PARSER_VERSION` in [`collector/collect.ts`](src/collector/collect.ts) to do the same.
+The first run loads the past year. After that, only changes are read. Changing `collector/tools.ts` loads the year again on the next start. If you change how records are read, raise `PARSER_VERSION` in [`collector/collect.ts`](src/collector/collect.ts) to do the same.
 
 When a source doesn't say which versions are affected, or says it in a way the collector can't read, the alert has an empty `versions` list. It means "unknown", not "safe".
 
 ## From alert to stack
 
-[`api/match.ts`](src/api/match.ts) decides which alerts a stack gets. [`shared/versions.ts`](src/shared/versions.ts) compares the stack's versions with the affected ones, and has three answers:
+[`api/match.ts`](src/api/match.ts) decides which alerts a stack gets. The collector's [`versions.ts`](src/collector/versions.ts) compares the stack's versions with the affected ones, and has three answers:
 
 | Is the version affected? | The stack gets the alert |
 | --- | --- |
@@ -86,7 +84,7 @@ In `versions`, URL-encode each version by itself, and then the whole list as usu
 
 **The data version** is a number that goes up whenever an alert or its exploit data changes. Every answer has it in the `data-version` header, so whoever keeps a copy knows when to ask again. Compare it with "is it different", not "is it higher", because it starts over with a new database.
 
-**Changing it.** Adding a field is always fine. Removing or renaming one needs a `/v2/` that runs next to `/v1/` until nothing uses the old one.
+**Changing it.** Adding a field is always fine. Removing or renaming one needs a `/v2/` that runs next to `/v1/` until nothing uses the old one. After a change to how versions are compared, the app's API keeps its earlier answers until the next data version. Restart it to see the change right away.
 
 To try it out:
 
@@ -97,6 +95,13 @@ docker compose exec collector-api node -e "fetch('http://localhost:4001/v1/tools
 ## The app's API
 
 Everything is read-only JSON on port 4000. Stacks are sent along with each question and never saved.
+
+It gets its alerts from the collector's API, at the address in `COLLECTOR_API_URL`:
+
+- It keeps each answer in memory, and asks every 30 seconds whether there's a new data version. If there is, it asks again the next time someone needs that answer.
+- While the collector's API can't be reached, it keeps using the answers it has, however old. A question it never asked before gets a 503, so it can't be mistaken for "no alerts".
+- After 90 seconds of that, `/status` lists `collector` as late, and the app says that alerts may be missing.
+- A request to the collector's API gets 10 seconds, and people with the same question at the same time share one request.
 
 | Path | What it returns |
 | --- | --- |

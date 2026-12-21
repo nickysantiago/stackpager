@@ -1,5 +1,5 @@
 import { requestJson } from "../fetch.ts";
-import { tools } from "../../shared/tools.ts";
+import { tools } from "../tools.ts";
 
 type Product = {
   name: string;

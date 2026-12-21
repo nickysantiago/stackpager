@@ -48,21 +48,18 @@ services:
         # One of the address patterns that next.config.ts allows.
         aliases: [stackpager.local]
 
-  # The real API, with the made-up alerts from e2e/data.ts.
+  # The real API, which gets its alerts from the collector's API below.
   api:
     build: &backend-build
       context: ../backend
       target: dev
-    command: sh -c "node repo/tests/e2e/seed.ts && exec node repo/backend/src/api/api.ts"
-    environment: &seeded-environment
-      DATABASE_URL: postgres://test:test@e2e-database:5432/stackpager_test
-    volumes: &backend-volumes
-      # The same layout as the repo, inside the folder that has the dependencies.
+    command: node repo/backend/src/api/api.ts
+    environment:
+      COLLECTOR_API_URL: http://collector-api:4001
+    volumes:
       - ../backend/src:/app/repo/backend/src:ro
-      - ../backend/migrations:/app/repo/backend/migrations:ro
-      - ./e2e:/app/repo/tests/e2e:ro
-    depends_on: &seeded-needs
-      e2e-database:
+    depends_on:
+      collector-api:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
@@ -70,13 +67,20 @@ services:
       timeout: 5s
       retries: 30
 
-  # The collector's own API, on the same alerts. It waits until the API above has made the tables.
+  # The collector's real API, with the made-up alerts from e2e/data.ts.
   collector-api:
     build: *backend-build
-    command: node repo/backend/src/collector/api.ts
-    environment: *seeded-environment
-    volumes: *backend-volumes
-    depends_on: *seeded-needs
+    command: sh -c "node repo/tests/e2e/seed.ts && exec node repo/backend/src/collector/api.ts"
+    environment:
+      DATABASE_URL: postgres://test:test@e2e-database:5432/stackpager_test
+    volumes:
+      # The same layout as the repo, inside the folder that has the dependencies.
+      - ../backend/src:/app/repo/backend/src:ro
+      - ../backend/migrations:/app/repo/backend/migrations:ro
+      - ./e2e:/app/repo/tests/e2e:ro
+    depends_on:
+      e2e-database:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/v1/version').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 2s
@@ -96,8 +100,6 @@ services:
       DEV_URL: http://stackpager.local:3000
       COLLECTOR_API_URL: http://collector-api:4001
     depends_on:
-      collector-api:
-        condition: service_healthy
       frontend:
         condition: service_healthy
       dev:

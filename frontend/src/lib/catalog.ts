@@ -11,7 +11,7 @@ export type Tool = {
   icon: TechIconName | GlyphName;
   /**
    * An example of a full version. Leave it out for hosted services, which have
-   * none. Must match `toolVersions` in backend/src/shared/tools.ts.
+   * none. Must match `toolVersions` in backend/src/collector/tools.ts.
    */
   version?: string;
   /** Set when few or none of the tool's vulnerabilities are collected yet. */

@@ -1,27 +1,24 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { get as httpGet, type IncomingMessage, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { get as httpGet, type IncomingMessage } from "node:http";
 import { buffer } from "node:stream/consumers";
 import { after, before, test } from "node:test";
 import { gunzipSync } from "node:zlib";
-import { createApi } from "../../backend/src/api/api.ts";
 import { createCollectorApi } from "../../backend/src/collector/api.ts";
 import { daysAgo } from "../../backend/src/shared/dates.ts";
-import { connect, migrate, waitForMigrations } from "../../backend/src/shared/db.ts";
+import { connect, migrate, waitForMigrations } from "../../backend/src/collector/db.ts";
+import { listen } from "./helpers.ts";
 import { before184, save, seed, vulnerability } from "./seed.ts";
 
-// The collector's API on a real database. Whatever the app's API answers today,
-// it has to be able to answer from this one, so the two are also compared.
+// The collector's API on a real database.
 
 const sql = connect();
-// The collector's API gets a login that can't change anything, so it can't come to need more.
+// It gets a login that can't change anything, so it can't come to need more.
 const readerUrl = new URL(process.env.DATABASE_URL!);
 readerUrl.username = readerUrl.password = "collector_api_test";
 const reader = connect(readerUrl.href);
 const collectorApi = createCollectorApi(reader);
-const appApi = createApi(sql);
-const addresses = new Map<Server, string>();
+let address = "";
 
 before(async () => {
   assert.equal((await sql`select current_database() as name`)[0].name, "stackpager_test");
@@ -43,28 +40,18 @@ before(async () => {
     end $$;
     grant usage on schema public to collector_api_test;
     grant select on all tables in schema public to collector_api_test;`);
-  for (const server of [collectorApi, appApi]) {
-    server.listen(0);
-    await once(server, "listening");
-    addresses.set(server, `http://localhost:${(server.address() as AddressInfo).port}`);
-  }
+  address = await listen(collectorApi);
 });
 after(async () => {
   collectorApi.close();
-  appApi.close();
   await reader.end();
   await sql.end();
 });
 
-async function ask(server: Server, path: string, body?: unknown) {
-  const response = await fetch(
-    addresses.get(server)! + path,
-    body ? { method: "POST", body: JSON.stringify(body) } : {},
-  );
+async function collector(path: string, body?: unknown) {
+  const response = await fetch(address + path, body ? { method: "POST", body: JSON.stringify(body) } : {});
   return { status: response.status, headers: response.headers, body: (await response.json()) as any };
 }
-const collector = (path: string, body?: unknown) => ask(collectorApi, path, body);
-const app = (path: string, body?: unknown) => ask(appApi, path, body);
 
 const alertsOf = async (tool: string, version: string) => {
   const { status, body } = await collector(`/v1/tools/${tool}/alerts?${new URLSearchParams({ version })}`);
@@ -124,42 +111,24 @@ test("without a version, every alert about the tool is there and may apply", asy
   }
 });
 
-test("has everything the app's API needs to list a stack's alerts", async () => {
-  for (const { tool, version } of picked) {
-    // A stack without rules of its own gets whatever the collector doesn't rule out.
-    const stack = {
-      id: "all",
-      tools: [{ id: tool, version }],
-      minSeverity: "low",
-      news: ["end-of-life", "release", "incident"],
-    };
-    const expected = (await app("/match/alerts", { stacks: [stack], status: "all", limit: 1000 })).body.alerts;
-    const alerts = await alertsOf(tool, version);
-    const { summaries } = (await collector("/v1/summaries", { ids: alerts.map(({ id }) => id) })).body;
-    assert.deepEqual(
-      alerts.map(({ answer: _, ...alert }) => ({ ...alert, summary: summaries[alert.id] })),
-      expected.map(({ toolIds: _, stacks: __, open: ___, ...alert }: any) => alert),
-      `${tool} ${version}`,
-    );
-  }
-});
-
-test("says what one alert means for each version", async () => {
-  const stacks = picked.map(({ tool, version }) => ({
-    id: `${tool} ${version}`,
-    tools: [{ id: tool, version }],
-    minSeverity: "low",
-    news: ["end-of-life", "release"],
-  }));
+test("says what one alert means for each version, in line with the lists", async () => {
   const query = new URLSearchParams({
     versions: picked.map(({ tool, version }) => `${tool}@${encodeURIComponent(version)}`).join(","),
   });
+  const lists = await Promise.all(picked.map(({ tool, version }) => alertsOf(tool, version)));
   for (const id of ["cve-2026-1", "cve-2026-4", "cve-2026-6", "cve-2026-7", "postgresql-13-end-of-life"]) {
-    const expected = (await app("/match/alert", { stacks, alert: id })).body.stacks.flatMap(({ tools }: any) => tools);
-    assert.ok(expected.length > 0, id);
+    const { body } = await collector(`/v1/alerts/${id}?${query}`);
+    const about = body.tools.map((tool: any) => tool.id);
+    const expected = picked.flatMap(({ tool, version }, i) => {
+      if (!about.includes(tool)) return [];
+      const listed = lists[i].find((alert) => alert.id === id);
+      return [
+        listed ? { tool, version, answer: listed.answer, action: listed.action } : { tool, version, answer: "no" },
+      ];
+    });
     assert.deepEqual(
-      (await collector(`/v1/alerts/${id}?${query}`)).body.versions,
-      expected.map(({ id: tool, version, answer, action }: any) => ({ tool, version, answer, action })),
+      body.versions.map(({ action, ...rest }: any) => (rest.answer === "no" ? rest : { ...rest, action })),
+      expected,
       id,
     );
   }
@@ -181,27 +150,45 @@ test("says what one alert means for each version", async () => {
   assert.equal(body.title, "Flaw 6");
 });
 
-test("gives the same lists, details and status as the app's API", async () => {
-  for (const path of [
-    "/status",
-    "/tools",
-    "/alerts",
-    "/alerts?tools=postgresql&limit=6",
-    "/alerts?tools=redis,postgresql&kind=vulnerability&severity=high&limit=2&offset=1",
-    `/alerts?since=${daysAgo(5)}`,
-    "/alerts?exploited",
-    "/alerts?tools=nope",
-    "/alerts/cve-2026-1",
-    "/alerts/postgresql-19-release",
-    "/alerts/nope",
-  ]) {
-    const [ours, theirs] = [await collector(`/v1${path}`), await app(path)];
-    assert.deepEqual([ours.status, ours.body], [theirs.status, theirs.body], path);
-  }
-  const { body } = await collector("/v1/alerts/cve-2026-1");
-  assert.deepEqual(body.epss, { probability: 0.5, percentile: 0.99, date: "2026-12-20" });
-  assert.deepEqual(body.exploited, { since: daysAgo(1), ransomware: true });
-  assert.equal(body.versions, undefined, "only there when asked for");
+test("gives everything about one alert", async () => {
+  const { body } = await collector("/v1/alerts/CVE-2026-1");
+  const { links, description, updated, tools, ...rest } = body;
+  assert.deepEqual(rest, {
+    id: "cve-2026-1",
+    kind: "vulnerability",
+    title: "Flaw 1",
+    cve: "CVE-2026-1",
+    severity: "critical",
+    cvss: 9.8,
+    cvssVector: null,
+    weakness: null,
+    publisher: "vendor",
+    published: daysAgo(2),
+    epss: { probability: 0.5, percentile: 0.99, date: "2026-12-20" },
+    exploited: { since: daysAgo(1), ransomware: true },
+    // And no versions, because nobody asked for them.
+  });
+  assert.equal(description, "A flaw. More text.");
+  assert.ok(Array.isArray(links) && Date.parse(updated));
+  assert.deepEqual(
+    tools.map(({ id, action, affected }: any) => [id, action, affected.length]),
+    [["postgresql", "Upgrade to 18.4", 1]],
+  );
+});
+
+test("reports each source, and what is watched for each tool", async () => {
+  const { body } = await collector("/v1/status");
+  assert.equal(body.ok, false);
+  const { checked, succeeded, ...epss } = body.sources.find(({ name }: any) => name === "epss");
+  assert.deepEqual(epss, { name: "epss", label: "Exploit probability (EPSS)", late: false, error: null });
+  assert.ok(Date.parse(checked) && Date.parse(succeeded));
+  assert.equal(body.sources.filter(({ late }: any) => late).length, 4, "the others never worked here");
+  const { tools } = (await collector("/v1/tools")).body;
+  assert.deepEqual(tools.find(({ id }: any) => id === "auth0")?.id, "auth0");
+  assert.deepEqual(
+    tools.find(({ id }: any) => id === "postgresql"),
+    { id: "postgresql", vulnerabilities: true, support: true },
+  );
 });
 
 test("sends the start of up to 1,000 descriptions", async () => {
@@ -236,7 +223,7 @@ test("every answer says which data it came from", async () => {
 test("compresses answers for whoever can read that", async () => {
   // fetch would unpack the answer by itself.
   const raw = async (headers: Record<string, string>) => {
-    const request = httpGet(`${addresses.get(collectorApi)}/v1/tools/postgresql/alerts`, { headers });
+    const request = httpGet(`${address}/v1/tools/postgresql/alerts`, { headers });
     const [response] = (await once(request, "response")) as [IncomingMessage];
     return { encoding: response.headers["content-encoding"], content: await buffer(response) };
   };

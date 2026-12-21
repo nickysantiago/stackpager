@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import type { Advisory } from "../shared/advisory.ts";
+import type { Advisory } from "./advisory.ts";
 import { daysAgo } from "../shared/dates.ts";
-import { connect, migrate, type Sql } from "../shared/db.ts";
-import { sourceInfo, type SourceInfo } from "../shared/source-info.ts";
-import { packagesByEcosystem, toolsVersion } from "../shared/tools.ts";
+import { connect, migrate, type Sql } from "./db.ts";
+import { sourceInfo, type SourceInfo } from "./source-info.ts";
+import { packagesByEcosystem, toolsVersion } from "./tools.ts";
 import { rebuildReleaseNews, rebuildVulnerabilities } from "./alerts.ts";
 import { changeFiles, findArchive, readArchive, readChangeFile, releasesSince } from "./sources/cve-list.ts";
 import { parseCveRecord, type CveRecord } from "./sources/cve-record.ts";

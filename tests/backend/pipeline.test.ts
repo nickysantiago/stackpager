@@ -1,31 +1,27 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import { readdir } from "node:fs/promises";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { createApi } from "../../backend/src/api/api.ts";
+import { createCollectorApi } from "../../backend/src/collector/api.ts";
 import { isDue, runSource, sources } from "../../backend/src/collector/collect.ts";
-import { connect, migrate } from "../../backend/src/shared/db.ts";
+import { connect, migrate } from "../../backend/src/collector/db.ts";
 import { changeFiles, type Release } from "../../backend/src/collector/sources/cve-list.ts";
 import { daysAgo } from "../../backend/src/shared/dates.ts";
-import { tools } from "../../backend/src/shared/tools.ts";
-import { type Answer, cveRecord, fakeInternet, githubAdvisory, postgres, zip } from "./helpers.ts";
+import { tools } from "../../backend/src/collector/tools.ts";
+import { type Answer, cveRecord, fakeInternet, githubAdvisory, listen, postgres, zip } from "./helpers.ts";
 
-// Runs the collectors and the API together on a real database, with fake sources.
+// Runs the collector and its API together on a real database, with fake sources.
 
 const sql = connect();
-const api = createApi(sql);
+const api = createCollectorApi(sql);
 const realFetch = globalThis.fetch;
 let address = "";
 
 before(async () => {
   // These tests empty the database, so make sure it's the one meant for them.
   assert.equal((await sql`select current_database() as name`)[0].name, "stackpager_test");
-  api.listen(0);
-  await once(api, "listening");
-  address = `http://localhost:${(api.address() as AddressInfo).port}`;
+  address = `${await listen(api)}/v1`;
 });
 after(async () => {
   api.close();

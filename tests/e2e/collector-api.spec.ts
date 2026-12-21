@@ -2,7 +2,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { LINUX_END, MONGODB, NODE, POSTGRES, REACT } from "./data";
 import { expect, open, test } from "./fixtures";
 
-// The collector's API in its own container, asked the way the app's API will.
+// The collector's API in its own container, asked the way the app's API does.
 
 const url = process.env.COLLECTOR_API_URL ?? "http://localhost:4001";
 type Listed = { id: string; answer: string };

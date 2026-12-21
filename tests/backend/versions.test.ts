@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AffectedProduct, VersionRange } from "../../backend/src/shared/advisory.ts";
-import { tools, toolVersions } from "../../backend/src/shared/tools.ts";
-import { checkVersion, compareVersions, describeFix, parseVersion } from "../../backend/src/shared/versions.ts";
+import type { AffectedProduct, VersionRange } from "../../backend/src/collector/advisory.ts";
+import { tools, toolVersions } from "../../backend/src/collector/tools.ts";
+import { checkVersion, compareVersions, describeFix, parseVersion } from "../../backend/src/collector/versions.ts";
 import { allTools } from "../../frontend/src/lib/catalog.ts";
 
 type Product = Omit<AffectedProduct, "toolId">;

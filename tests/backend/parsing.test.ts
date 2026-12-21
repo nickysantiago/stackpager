@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseVersionText } from "../../backend/src/shared/advisory.ts";
+import { parseVersionText } from "../../backend/src/collector/advisory.ts";
 import { parseCveRecord } from "../../backend/src/collector/sources/cve-record.ts";
 import { readableLabel, readReleaseLines } from "../../backend/src/collector/sources/endoflife.ts";
 import { parseEpss } from "../../backend/src/collector/sources/exploitation.ts";

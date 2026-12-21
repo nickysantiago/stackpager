@@ -1,12 +1,11 @@
-import { SEVERITIES } from "../shared/advisory.ts";
-import type { Sql } from "../shared/db.ts";
 import { daysAgo } from "../shared/dates.ts";
 import { InvalidInput } from "../shared/input.ts";
-import { tools } from "../shared/tools.ts";
-import { checkVersion, describeAction, type Answer } from "../shared/versions.ts";
+import type { Collector, ToolAlert } from "./collector.ts";
 
 // Decides which alerts a stack gets. Emails will use the same rules.
 
+/** From worst to least. */
+const SEVERITIES = ["critical", "high", "medium", "low"];
 const NEWS = ["end-of-life", "release", "incident"];
 /** Alerts are kept for a year, which always covers this many calendar months. */
 const MONTHS = 12;
@@ -23,17 +22,7 @@ export type StackInput = {
   since: string;
 };
 
-type Alert = {
-  id: string;
-  kind: string;
-  title: string;
-  summary: string;
-  cve: string | null;
-  severity: string | null;
-  cvss: number | null;
-  published: string;
-  exploited: boolean;
-};
+type Alert = Omit<ToolAlert, "answer" | "action">;
 
 /** Why a stack isn't alerted: one of its settings, a version that isn't affected, or an alert from before the stack or the tool was added. */
 export type Reason = "severity" | "unrated" | "news" | "version" | "before" | "old";
@@ -44,8 +33,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isDayOrEmpty = (value: unknown): value is string =>
   typeof value === "string" && /^(\d{4}-\d\d-\d\d)?$/.test(value);
 
+/** The ids of the tools that people can have in a stack. */
+export async function getToolIds(collector: Collector) {
+  return new Set((await collector.getTools()).tools.map(({ id }) => id));
+}
+
 /** Checks the stacks that came in over the network. The rest of this file relies on it. */
-export function readStacks(input: unknown): StackInput[] {
+export function readStacks(input: unknown, toolIds: Set<string>): StackInput[] {
   const check = (ok: boolean, message: string) => {
     if (!ok) throw new InvalidInput(message);
   };
@@ -68,7 +62,7 @@ export function readStacks(input: unknown): StackInput[] {
       tools: (picked as unknown[]).map((tool) => {
         if (!isRecord(tool)) throw new InvalidInput("each tool must be an object");
         const { id: toolId, version = "", since = "" } = tool;
-        check(typeof toolId === "string" && Object.hasOwn(tools, toolId), `unknown tool: ${toolId}`);
+        check(typeof toolId === "string" && toolIds.has(toolId), `unknown tool: ${toolId}`);
         check(typeof version === "string" && version.length <= 60, "version must be a short text");
         if (!isDayOrEmpty(since)) throw new InvalidInput("since must be a date like 2026-01-31");
         return { id: toolId as string, version: (version as string).trim(), since };
@@ -82,61 +76,7 @@ export function readStacks(input: unknown): StackInput[] {
   });
 }
 
-type Verdict = { answer: Answer; action: string };
-type Data = { stamp: string; alerts: Map<string, Alert>; verdicts: Map<string, Promise<Map<string, Verdict>>> };
-const cache = new WeakMap<Sql, Promise<Data>>();
-
-/**
- * Every alert, without its details. Kept in memory until a source has been
- * checked again, because most requests need a large part of it.
- */
-async function getData(sql: Sql): Promise<Data> {
-  const [row] = await sql`select coalesce(max(checked_at)::text, '') || ' ' || current_date as stamp from sources`;
-  const stamp = row!.stamp as string;
-  const current = await cache.get(sql)?.catch(() => undefined);
-  if (current?.stamp === stamp) return current;
-  const loading = (async () => {
-    const alerts = await sql<Alert[]>`
-      select a.id, a.kind, a.title, left(a.description, 600) as summary, a.cve, a.severity, a.cvss_score as cvss, a.published, x.cve is not null as exploited
-      from alerts a left join exploited x on x.cve = a.cve
-      order by a.published desc, a.id desc`;
-    return { stamp, alerts: new Map(alerts.map((alert) => [alert.id, { ...alert }])), verdicts: new Map() };
-  })();
-  cache.set(sql, loading);
-  return loading;
-}
-
-/** The answer for each of a tool's alerts. Comparing versions for thousands of alerts takes a moment, so it's kept too. */
-function getVerdicts(sql: Sql, data: Data, toolId: string, version: string) {
-  const key = `${toolId}\n${version}`;
-  const known = data.verdicts.get(key);
-  if (known) return known;
-  const loading = (async () => {
-    const rows = await sql`select alert_id, affected from alert_tools where tool_id = ${toolId}`;
-    return new Map(
-      rows.flatMap(({ alert_id: id, affected }): [string, Verdict][] => {
-        const kind = data.alerts.get(id)?.kind;
-        return kind
-          ? [
-              [
-                id,
-                {
-                  answer: checkVersion(toolId, version, affected),
-                  action: describeAction(kind, toolId, version, affected),
-                },
-              ],
-            ]
-          : [];
-      }),
-    );
-  })();
-  if (data.verdicts.size >= 500) data.verdicts.clear();
-  data.verdicts.set(key, loading);
-  loading.catch(() => data.verdicts.delete(key));
-  return loading;
-}
-
-function blockedByRules(alert: Alert, { minSeverity, news }: StackInput): Reason | null {
+function blockedByRules(alert: Pick<Alert, "kind" | "severity">, { minSeverity, news }: StackInput): Reason | null {
   if (alert.kind !== "vulnerability") return news.includes(alert.kind) ? null : "news";
   if (minSeverity === "low") return null;
   if (!alert.severity) return "unrated";
@@ -146,16 +86,16 @@ function blockedByRules(alert: Alert, { minSeverity, news }: StackInput): Reason
 type Match = { alert: Alert; toolIds: string[]; action: string; current: boolean };
 
 /** `current` is false for alerts from before the stack, and older ones that may not apply. They only show up in the history by month. */
-async function matchStack(sql: Sql, data: Data, stack: StackInput): Promise<Match[]> {
+async function matchStack(collector: Collector, stack: StackInput): Promise<Match[]> {
+  const lists = await Promise.all(stack.tools.map(({ id, version }) => collector.getToolAlerts(id, version)));
   const matches = new Map<string, Match>();
-  for (const { id: toolId, version, since } of stack.tools) {
-    for (const [id, { answer, action }] of await getVerdicts(sql, data, toolId, version)) {
-      const alert = data.alerts.get(id)!;
-      if (answer === "no" || blockedByRules(alert, stack)) continue;
+  for (const [index, { id: toolId, since }] of stack.tools.entries()) {
+    for (const { answer, action, ...alert } of lists[index]!) {
+      if (blockedByRules(alert, stack)) continue;
       const current = alert.published >= stack.since && (answer === "yes" || alert.published >= since);
-      const match = matches.get(id);
+      const match = matches.get(alert.id);
       if (!match) {
-        matches.set(id, { alert, toolIds: [toolId], action, current });
+        matches.set(alert.id, { alert, toolIds: [toolId], action, current });
       } else {
         match.toolIds.push(toolId);
         if (current && !match.current) Object.assign(match, { action, current });
@@ -195,23 +135,29 @@ function toItem({ alert, toolIds, action }: Match, stacks: StackInput[]) {
 }
 
 /** The same alert in several stacks becomes one. */
-async function matchStacks(sql: Sql, stacks: StackInput[]) {
-  const data = await getData(sql);
+async function matchStacks(collector: Collector, stacks: StackInput[]) {
   const merged = new Map<string, { match: Match; stacks: StackInput[] }>();
+  /** By tool, what to do about each alert whatever the version. */
+  const general = new Map<string, Map<string, string>>();
   for (const stack of stacks) {
-    for (const match of await matchStack(sql, data, stack)) {
+    for (const match of await matchStack(collector, stack)) {
       if (!match.current) continue;
-      const entry = merged.get(match.alert.id);
+      const { id } = match.alert;
+      const entry = merged.get(id);
       if (entry) {
         entry.stacks.push(stack);
         entry.match.toolIds = [...new Set([...entry.match.toolIds, ...match.toolIds])];
         // Stacks on different versions need different upgrades, so then it lists all of them.
         if (entry.match.action !== match.action) {
-          const [toolId] = entry.match.toolIds;
-          entry.match.action = (await getVerdicts(sql, data, toolId!, "")).get(match.alert.id)!.action;
+          const toolId = entry.match.toolIds[0]!;
+          if (!general.has(toolId)) {
+            const alerts = await collector.getToolAlerts(toolId, "");
+            general.set(toolId, new Map(alerts.map((alert) => [alert.id, alert.action])));
+          }
+          entry.match.action = general.get(toolId)!.get(id) ?? entry.match.action;
         }
       } else {
-        merged.set(match.alert.id, { match, stacks: [stack] });
+        merged.set(id, { match, stacks: [stack] });
       }
     }
   }
@@ -220,11 +166,16 @@ async function matchStacks(sql: Sql, stacks: StackInput[]) {
     .sort((a, b) => newestFirst({ alert: a }, { alert: b }));
 }
 
-export async function summarize(sql: Sql, stacks: StackInput[]) {
-  const data = await getData(sql);
+/** Adds the start of each description, which is only loaded for the alerts that are shown. */
+async function addSummaries<T extends { id: string }>(collector: Collector, alerts: T[]) {
+  const summaries = await collector.getSummaries(alerts.map(({ id }) => id));
+  return alerts.map((alert) => ({ ...alert, summary: summaries.get(alert.id) ?? "" }));
+}
+
+export async function summarize(collector: Collector, stacks: StackInput[]) {
   const summaries: Record<string, object> = {};
   for (const stack of stacks) {
-    const matches = await matchStack(sql, data, stack);
+    const matches = await matchStack(collector, stack);
     const open = matches
       .filter(({ alert, current }) => current && !stack.handled.has(alert.id))
       .map(({ alert }) => alert);
@@ -236,15 +187,9 @@ export async function summarize(sql: Sql, stacks: StackInput[]) {
       months: groupByMonth(matches),
     };
   }
-  const latest = (
-    await matchStacks(
-      sql,
-      stacks.filter(({ paused }) => !paused),
-    )
-  )
-    .filter(({ open }) => open)
-    .slice(0, 4);
-  return { stacks: summaries, latest };
+  const active = stacks.filter(({ paused }) => !paused);
+  const latest = (await matchStacks(collector, active)).filter(({ open }) => open).slice(0, 4);
+  return { stacks: summaries, latest: await addSummaries(collector, latest) };
 }
 
 const STATUSES = ["open", "handled", "all"];
@@ -278,7 +223,7 @@ export type Query = {
 };
 
 /** Checks the filters and order that came in over the network. Each one is optional. */
-export function readQuery(input: Record<string, unknown>): Query {
+export function readQuery(input: Record<string, unknown>, toolIds: Set<string>): Query {
   const { status = "open", sort = "newest", since = "" } = input;
   if (!STATUSES.includes(status as string)) throw new InvalidInput(`status must be one of: ${STATUSES.join(", ")}`);
   if (typeof sort !== "string" || !Object.hasOwn(SORTS, sort))
@@ -294,7 +239,7 @@ export function readQuery(input: Record<string, unknown>): Query {
     status: status as string,
     kinds: choices("kinds", KINDS),
     severities: choices("severities", RATINGS),
-    tools: choices("tools", Object.keys(tools)),
+    tools: choices("tools", [...toolIds]),
     since,
     sort,
   };
@@ -307,8 +252,8 @@ function countBy<T>(items: T[], values: string[], valuesOf: (item: T) => (string
   return counts;
 }
 
-export async function listMatches(sql: Sql, stacks: StackInput[], query: Query, limit: number) {
-  const items = (await matchStacks(sql, stacks)).filter(({ published }) => published >= query.since);
+export async function listMatches(collector: Collector, stacks: StackInput[], query: Query, limit: number) {
+  const items = (await matchStacks(collector, stacks)).filter(({ published }) => published >= query.since);
   const has = (chosen: Set<string>, values: (string | null)[]) =>
     chosen.size === 0 || values.some((value) => value !== null && chosen.has(value));
   const filters = {
@@ -330,20 +275,26 @@ export async function listMatches(sql: Sql, stacks: StackInput[], query: Query, 
       severities: countBy(without("severities"), RATINGS, (item) => [ratingOf(item)]),
       tools: countBy(without("tools"), used, ({ toolIds }) => toolIds),
     },
-    alerts: without(null).sort(SORTS[query.sort]).slice(0, limit),
+    alerts: await addSummaries(collector, without(null).sort(SORTS[query.sort]).slice(0, limit)),
   };
 }
 
 /** What one alert means for each stack that uses one of its tools. Null if there's no such alert. */
-export async function explainAlert(sql: Sql, stacks: StackInput[], id: string) {
-  const data = await getData(sql);
-  const alert = data.alerts.get(id);
+export async function explainAlert(collector: Collector, stacks: StackInput[], id: string) {
+  const alert = await collector.getAlert(id);
   if (!alert) return null;
+  const about = new Set(alert.tools.map((tool) => tool.id));
+  const keyOf = (tool: string, version: string) => `${tool}\n${version}`;
+  const versions = stacks
+    .flatMap(({ tools }) => tools.map(({ id: tool, version }) => ({ tool, version })))
+    .filter(({ tool }) => about.has(tool));
+  const answers = await collector.getVerdicts(id, versions);
+  const verdicts = new Map(answers.map((verdict) => [keyOf(verdict.tool, verdict.version), verdict]));
   const results = [];
   for (const stack of stacks) {
     const used = [];
     for (const { id: toolId, version, since } of stack.tools) {
-      const verdict = (await getVerdicts(sql, data, toolId, version)).get(id);
+      const verdict = verdicts.get(keyOf(toolId, version));
       if (!verdict) continue;
       const { answer, action } = verdict;
       const reason =

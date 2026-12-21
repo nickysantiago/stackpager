@@ -1,7 +1,7 @@
 // Fills the database of the browser tests with the alerts in data.ts.
 import { rebuildReleaseNews, rebuildVulnerabilities } from "../../backend/src/collector/alerts.ts";
 import { sources } from "../../backend/src/collector/collect.ts";
-import { connect, migrate } from "../../backend/src/shared/db.ts";
+import { connect, migrate } from "../../backend/src/collector/db.ts";
 import { parseCveRecord } from "../../backend/src/collector/sources/cve-record.ts";
 import { parseGithubAdvisory } from "../../backend/src/collector/sources/github.ts";
 import { saveAdvisories } from "../../backend/src/collector/store.ts";

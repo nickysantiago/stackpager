@@ -23,7 +23,7 @@ create table advisories (
   published date not null,
   updated timestamptz not null,
   links jsonb not null,
-  -- [{ toolId, name, versions, fixed }], see AffectedProduct in src/shared/advisory.ts.
+  -- [{ toolId, name, versions, fixed }], see AffectedProduct in src/collector/advisory.ts.
   affected jsonb not null,
   primary key (source, id)
 );

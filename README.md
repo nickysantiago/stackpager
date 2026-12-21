@@ -25,9 +25,9 @@ This starts five containers:
 | Container | What it does |
 | --- | --- |
 | `frontend` | The app |
-| `api` | Finds the alerts for a stack |
+| `api` | Finds the alerts for a stack. It gets them from `collector-api`. |
 | `collector` | Checks every source for changes, around the clock |
-| `collector-api` | Answers questions about what the collector found. Nothing uses it yet. |
+| `collector-api` | Answers questions about what the collector found |
 | `database` | PostgreSQL. Its data is kept in a Docker volume. |
 
 The first start downloads a year of vulnerabilities (about 700 MB, and 1.5 GB of disk space while it unpacks). That takes a few minutes, and the app says so at the top of the page until it's done. Alerts appear as they come in.
@@ -108,7 +108,7 @@ Paths are relative to `frontend/src/`.
 
 | Path | What it holds |
 | --- | --- |
-| `lib/catalog.ts` | Categories and tools in the picker. Add a tool here and in `backend/src/shared/tools.ts`. |
+| `lib/catalog.ts` | Categories and tools in the picker. Add a tool here and in `backend/src/collector/tools.ts`. |
 | `lib/tech-icons.ts` | Logo paths from Simple Icons, with a color for each theme |
 | `lib/alerts.ts` | What an alert looks like, as the API sends it |
 | `lib/matches.ts` | Asks which alerts apply to your stacks |

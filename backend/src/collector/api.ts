@@ -1,11 +1,11 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
-import { connect, waitForMigrations, type Queryable, type Sql } from "../shared/db.ts";
+import { connect, waitForMigrations, type Queryable, type Sql } from "./db.ts";
 import { InvalidInput, readBody } from "../shared/input.ts";
-import { getAlert, getStatus, getTools, listAlerts } from "../shared/queries.ts";
-import { tools } from "../shared/tools.ts";
-import { checkVersion, describeAction } from "../shared/versions.ts";
+import { getAlert, getStatus, getTools, listAlerts } from "./queries.ts";
+import { tools } from "./tools.ts";
+import { checkVersion, describeAction } from "./versions.ts";
 
 // The collector's own API: what it knows about tools and alerts. It knows nothing
 // about users or stacks, and never changes anything. It runs in its own

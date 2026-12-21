@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { sources } from "../../backend/src/collector/collect.ts";
-import { sourceInfo } from "../../backend/src/shared/source-info.ts";
+import { sourceInfo } from "../../backend/src/collector/source-info.ts";
 
 // The API and the collector run in separate containers, so neither should
 // depend on the other's code.
@@ -25,9 +25,10 @@ async function imports() {
   return found.flat() as [string, string][];
 }
 
+const folder = (file: string) => file.split("/")[0]!;
+
 test("the API and the collector only share what's in shared", async () => {
   const all = await imports();
-  const folder = (file: string) => file.split("/")[0]!;
   // Both use shared code, so finding none would mean that this test stopped looking.
   for (const name of ["api", "collector"])
     assert.ok(all.some(([file, target]) => folder(file) === name && folder(target) === "shared"));
@@ -35,7 +36,24 @@ test("the API and the collector only share what's in shared", async () => {
   assert.deepEqual(crossing, []);
 });
 
-test("the API reports on exactly the sources that are collected", () => {
+test("only what both of them use is shared", async () => {
+  const all = await imports();
+  for (const file of await readdir(new URL("shared/", src))) {
+    const users = new Set(all.flatMap(([user, target]) => (target === `shared/${file}` ? [folder(user)] : [])));
+    assert.deepEqual([...users].sort(), ["api", "collector"], file);
+  }
+});
+
+test("the app's API has nothing to do with the database", async () => {
+  for (const name of ["api", "shared"]) {
+    for (const file of await readdir(new URL(`${name}/`, src))) {
+      const code = await readFile(new URL(`${name}/${file}`, src), "utf8");
+      assert.doesNotMatch(code, /"postgres"|DATABASE_URL|\bsql\b/, `${name}/${file}`);
+    }
+  }
+});
+
+test("the collector's API reports on exactly the sources that are collected", () => {
   assert.deepEqual(
     sources.map(({ name, label, every }) => ({ name, label, every })),
     Object.values(sourceInfo),

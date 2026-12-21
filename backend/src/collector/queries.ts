@@ -1,12 +1,12 @@
 import { SEVERITIES, type AffectedProduct } from "./advisory.ts";
 import type { Queryable } from "./db.ts";
-import { InvalidInput, oneOf, wholeNumber } from "./input.ts";
+import { InvalidInput, oneOf, wholeNumber } from "../shared/input.ts";
 import { sourceInfo } from "./source-info.ts";
 import { tools } from "./tools.ts";
 import { describeAction } from "./versions.ts";
 
-// What both APIs answer straight from the collector's tables. The app's API stops
-// using these once it asks the collector's API instead.
+// What the collector's API reads from the database: each source's status, the
+// public list of alerts, and the details of one.
 
 const KINDS = ["vulnerability", "end-of-life", "release"];
 

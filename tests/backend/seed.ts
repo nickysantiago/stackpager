@@ -1,9 +1,9 @@
-import type { Advisory } from "../../backend/src/shared/advisory.ts";
+import type { Advisory } from "../../backend/src/collector/advisory.ts";
 import { rebuildReleaseNews, rebuildVulnerabilities } from "../../backend/src/collector/alerts.ts";
 import { parseCveRecord } from "../../backend/src/collector/sources/cve-record.ts";
 import { saveAdvisories } from "../../backend/src/collector/store.ts";
 import { daysAgo } from "../../backend/src/shared/dates.ts";
-import type { Sql } from "../../backend/src/shared/db.ts";
+import type { Sql } from "../../backend/src/collector/db.ts";
 import { cveRecord, postgres } from "./helpers.ts";
 
 // The alerts that the matching rules and the collector's API are tested with.

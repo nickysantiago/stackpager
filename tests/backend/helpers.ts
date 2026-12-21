@@ -1,3 +1,6 @@
+import { once } from "node:events";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { mock } from "node:test";
 import { crc32 } from "node:zlib";
 import type { CveRecord } from "../../backend/src/collector/sources/cve-record.ts";
@@ -110,4 +113,11 @@ export function fakeInternet(answer: (url: URL) => Answer) {
     return Response.json(body);
   });
   return requests;
+}
+
+/** Starts a server on any free port, and returns its address. */
+export async function listen(server: Server) {
+  server.listen(0);
+  await once(server, "listening");
+  return `http://localhost:${(server.address() as AddressInfo).port}`;
 }

@@ -1,8 +1,8 @@
-import type { Advisory, AffectedProduct, Link } from "../shared/advisory.ts";
-import { cleanLinks, isKnown } from "../shared/advisory.ts";
+import type { Advisory, AffectedProduct, Link } from "./advisory.ts";
+import { cleanLinks, isKnown } from "./advisory.ts";
 import { daysAgo } from "../shared/dates.ts";
-import type { Queryable, Sql } from "../shared/db.ts";
-import { toolVersions } from "../shared/tools.ts";
+import type { Queryable, Sql } from "./db.ts";
+import { toolVersions } from "./tools.ts";
 import type { ReleaseLine } from "./sources/endoflife.ts";
 import { HISTORY_DAYS, raiseDataVersion, toJson } from "./store.ts";
 

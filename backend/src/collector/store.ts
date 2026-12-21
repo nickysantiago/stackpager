@@ -1,5 +1,5 @@
-import type { Advisory } from "../shared/advisory.ts";
-import type { Queryable, Sql } from "../shared/db.ts";
+import type { Advisory } from "./advisory.ts";
+import type { Queryable, Sql } from "./db.ts";
 
 /** How far back the first load goes. Anything collected after that is kept. */
 export const HISTORY_DAYS = 365;

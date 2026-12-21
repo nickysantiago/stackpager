@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { connect, migrate } from "../shared/db.ts";
+import { connect, migrate } from "./db.ts";
 import { isDue, runSource, sources } from "./collect.ts";
 
 // Checks every source on its own schedule, one at a time. The times are kept in
