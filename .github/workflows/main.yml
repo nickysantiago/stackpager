@@ -36,9 +36,20 @@ jobs:
           jq -r '.runs[].results[]
             | .locations[0].physicalLocation as $at
             | "\($at.artifactLocation.uri):\($at.region.startLine) \(.ruleId): \(.message.text)"' \
-            "$RESULTS"/*.sarif > "$RUNNER_TEMP/findings.txt"
-          cat "$RUNNER_TEMP/findings.txt"
-          test ! -s "$RUNNER_TEMP/findings.txt"
+            "$RESULTS"/*.sarif > "$RESULTS/findings.txt"
+          if [ -s "$RESULTS/findings.txt" ]; then
+            cat "$RESULTS/findings.txt"
+            exit 1
+          fi
+          echo "No findings." | tee "$RESULTS/findings.txt"
+
+      - name: Save report
+        if: always() && steps.codeql.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sast-report
+          path: ${{ steps.codeql.outputs.sarif-output }}
+          if-no-files-found: error
 
   build:
     runs-on: ubuntu-latest
