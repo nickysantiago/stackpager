@@ -13,18 +13,22 @@ permissions:
 jobs:
   sast:
     runs-on: ubuntu-latest
-    container:
-      image: semgrep/semgrep:1.189.0
+    permissions:
+      contents: read
+      security-events: write # to upload the results
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Semgrep scan
-        run: >-
-          semgrep scan --error --metrics=off
-          --severity WARNING --severity ERROR
-          --config p/default
-          
+      - name: Set up CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: javascript-typescript, actions
+
+      - name: CodeQL scan
+        id: codeql
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+
   build:
     runs-on: ubuntu-latest
     needs: sast
